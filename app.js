@@ -205,6 +205,25 @@
     }
   }
 
+  // Gemini recognises a YouTube video only from its canonical address; the share sheet sends
+  // variants (no "www", youtu.be, shorts, tracking parameters) that it would fetch as a web page.
+  function youtubeId(url) {
+    try {
+      const u = new URL(url);
+      const h = u.hostname.replace(/^(www|m|music)\./, "");
+      let id = "";
+      if (h === "youtu.be") id = u.pathname.split("/")[1] || "";
+      else if (h === "youtube.com" || h === "youtube-nocookie.com") {
+        id = u.searchParams.get("v") || "";
+        const m = u.pathname.match(/^\/(shorts|live|embed|v)\/([^/?#]+)/);
+        if (!id && m) id = m[2];
+      }
+      return /^[A-Za-z0-9_-]{6,20}$/.test(id) ? id : "";
+    } catch (e) {
+      return "";
+    }
+  }
+
   function recipeText(r) {
     const n = r.nutrition || {};
     const ing = r.ingredients.map((i) => {
@@ -267,7 +286,10 @@
         const k = kindOf(url);
         what.push("link " + k);
         if (k === "youtube") {
-          parts.push({ file_data: { file_uri: url } });
+          const id = youtubeId(url);
+          if (!id) throw new Error("nel link di YouTube non trovo il codice del video");
+          parts.push({ file_data: { file_uri: "https://www.youtube.com/watch?v=" + id } });
+          what.push("video " + id);
           lines.push("Il video YouTube allegato contiene la ricetta: ascolta l'audio e guarda le immagini.");
         } else {
           tools = [{ url_context: {} }];
