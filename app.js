@@ -301,18 +301,25 @@
         await log("trascrizione", "risposta non valida · " + head + "\n" + raw.slice(0, 1500));
         return;
       }
+      // A link Gemini could not open, with nothing else to read, can still yield a plausible recipe:
+      // that recipe is invented, so the page says so instead of reporting a success.
+      const linkOk = !!tools && !!list && list.some((u) => /SUCCESS/i.test(String(u.urlRetrievalStatus || u.url_retrieval_status || "")));
+      const onlyLink = !!tools && !imgs.length && !vids.length && text.replace(URL_RE, "").trim().length < 40;
+      const linkLine = tools ? '<p class="hint">Link aperto da Gemini: ' + (linkOk ? "sì" : "no") + "</p>" : "";
+      const warn = tools && !linkOk ? (onlyLink ? "Gemini non è riuscito ad aprire il link: questa ricetta è quasi certamente inventata." : "Gemini non è riuscito ad aprire il link: la ricetta viene solo dal resto del materiale.") : "";
       if (json.error) {
-        out.innerHTML = '<p class="bad">Nessuna ricetta: ' + esc(json.error) + "</p>";
+        out.innerHTML = '<p class="bad">Nessuna ricetta: ' + esc(json.error) + "</p>" + linkLine;
         await log("trascrizione", "nessuna ricetta: " + json.error + " · " + head);
         return;
       }
       const rec = L.normalizeRecipe(json, Date.now());
       const txt = recipeText(rec);
       out.innerHTML =
-        '<p class="ok">Ricetta trascritta: ' + esc(rec.title) + "</p>" +
+        (warn ? '<p class="bad">' + esc(warn) + "</p>" : "") +
+        '<p class="' + (warn && onlyLink ? "hint" : "ok") + '">Ricetta trascritta: ' + esc(rec.title) + "</p>" + linkLine +
         '<p class="hint">' + esc(rec.ingredients.length + " ingredienti · " + rec.steps.length + " passaggi · " + r.ms + " ms") + "</p>" +
         "<details><summary>Vedi la ricetta</summary><pre>" + esc(txt) + "</pre></details>";
-      await log("trascrizione", "ok · " + head + "\n" + txt);
+      await log("trascrizione", (warn ? "ATTENZIONE: " + warn + "\n" : "") + "ok · " + head + "\n" + txt);
     } catch (e) {
       out.innerHTML = '<p class="bad">Errore: ' + esc(e.message) + "</p>" + (e.hint ? '<p class="hint">' + esc(e.hint) + ".</p>" : "");
       await log("trascrizione", "errore · " + (what.join(", ") || "nessun materiale") + " · " + modelVal() + " · tentativi " + (e.attempts || 1) + " · " + e.message);
