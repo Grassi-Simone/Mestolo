@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mestolo · prova</title>
+<meta name="theme-color" content="#cf3227">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--red:#cf3227;--ink:#1f1a18;--muted:#6b625d;--line:#ebe3dd;--bg:#fff;--surface:#f7f2ee;--ok:#2b7448;--bad:#cf3227}
+@media (prefers-color-scheme:dark){:root{--ink:#f6eee8;--muted:#b9aca4;--line:#3a2f2b;--bg:#1b1513;--surface:#261e1b;--ok:#6cc994;--bad:#ff6b5d}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--red);color:#fff;padding:14px 16px 16px}
+header h1{margin:0;font-size:22px}
+header p{margin:4px 0 0;opacity:.92;font-size:14px}
+main{padding:4px 16px 48px;max-width:720px;margin:0 auto}
+section{border-bottom:1px solid var(--line);padding:16px 0}
+h2{font-size:18px;margin:0 0 6px}
+.hint{color:var(--muted);font-size:14px;margin:4px 0 8px}
+label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
+input[type=text],input[type=password],textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
+textarea{min-height:90px}
+button{font:inherit;font-weight:600;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);margin:6px 6px 0 0;min-height:44px}
+button.primary{background:var(--red);border-color:var(--red);color:#fff}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.check{display:flex;align-items:center;gap:8px;font-weight:400;margin:8px 0 0}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;background:var(--surface)}
+.card p{margin:4px 0}
+pre{white-space:pre-wrap;word-break:break-word;font-size:13px;margin:6px 0 0;max-height:320px;overflow:auto}
+.thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.thumbs img,.thumbs video{max-width:140px;max-height:200px;border-radius:8px;border:1px solid var(--line)}
+.ok{color:var(--ok);font-weight:600}
+.bad{color:var(--bad);font-weight:600}
+.status{font-size:14px;margin:6px 0}
+#report{min-height:200px;font:13px/1.4 ui-monospace,Menlo,monospace}
+.banner{background:var(--ok);color:#fff;padding:10px 12px;border-radius:10px;margin-top:12px;font-weight:600}
+</style>
+</head>
+<body>
+<header><h1>Mestolo · pagina di prova</h1><p>Fase 0: proviamo condivisione, Gemini, timer e salvataggio sul tuo telefono.</p></header>
+<main>
+<div id="banner" class="banner" hidden></div>
+<p class="status" id="env"></p>
+
+<section>
+<h2>1 · Chiave Gemini</h2>
+<p class="hint">La chiave resta solo in questo telefono e non finisce mai nel report.</p>
+<label for="key">Chiave API</label>
+<input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Incolla la chiave di Google AI Studio">
+<label for="model">Modello</label>
+<input id="model" type="text" spellcheck="false" autocomplete="off">
+<div class="row"><button id="key-save">Salva</button><button id="key-test" class="primary">Prova la chiave</button></div>
+<div id="key-out"></div>
+</section>
+
+<section>
+<h2>2 · Cosa è arrivato</h2>
+<p class="hint">Da Instagram, Facebook, TikTok, YouTube, Pinterest, Chrome o Galleria scegli Condividi e poi Mestolo prova. Qui compare quello che arriva.</p>
+<div id="shares"></div>
+</section>
+
+<section>
+<h2>3 · Prova a mano</h2>
+<p class="hint">Incolla un testo o un link, oppure scegli foto o video dalla galleria.</p>
+<textarea id="m-text" placeholder="Testo della ricetta o link"></textarea>
+<label for="m-files">Foto o video</label>
+<input id="m-files" type="file" accept="image/*,video/*" multiple>
+<div class="row"><button id="m-go" class="primary">Trascrivi con Gemini</button></div>
+<div id="m-out"></div>
+</section>
+
+<section>
+<h2>4 · Timer</h2>
+<p class="hint">Avvia il timer, poi spegni lo schermo o passa a un'altra app e aspetta. Nelle note del report scrivi se hai sentito il suono e visto la notifica.</p>
+<div class="row"><button id="t-notif">Consenti notifiche</button></div>
+<label class="check"><input id="t-wake" type="checkbox"> Tieni lo schermo acceso</label>
+<div class="row"><button id="t-30">Timer 30 secondi</button><button id="t-180" class="primary">Timer 3 minuti</button></div>
+<p class="status" id="t-status"></p>
+</section>
+
+<section>
+<h2>5 · Salvataggio</h2>
+<p class="hint">Chiudi l'app, riavvia il telefono e riaprila: il numero di aperture deve continuare a salire.</p>
+<div class="row"><button id="st-persist">Chiedi archiviazione persistente</button></div>
+<p class="status" id="st-status"></p>
+</section>
+
+<section>
+<h2>6 · Report</h2>
+<p class="hint">Quando hai finito, copia il report e incollalo nella chat con Claude.</p>
+<label for="note">Le tue note</label>
+<textarea id="note" placeholder="Es. timer 3 minuti a schermo spento: suono sì, notifica no"></textarea>
+<div class="row"><button id="r-copy" class="primary">Copia report</button><button id="r-share">Condividi report</button><button id="r-clear">Svuota report</button></div>
+<textarea id="report" readonly aria-label="Report"></textarea>
+</section>
+</main>
+<script src="db.js"></script>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
