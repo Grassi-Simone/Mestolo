@@ -51,7 +51,9 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px;margin:6px 0 0;max
 <label for="key">Chiave API</label>
 <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Incolla la chiave di Google AI Studio">
 <label for="model">Modello</label>
-<input id="model" type="text" spellcheck="false" autocomplete="off">
+<input id="model" type="text" spellcheck="false" autocomplete="off" list="models">
+<datalist id="models"><option value="gemini-flash-latest"><option value="gemini-flash-lite-latest"></datalist>
+<p class="hint">Se Google dice che il modello è sovraccarico, prova gemini-flash-lite-latest.</p>
 <div class="row"><button id="key-save">Salva</button><button id="key-test" class="primary">Prova la chiave</button></div>
 <div id="key-out"></div>
 </section>
@@ -99,6 +101,6 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px;margin:6px 0 0;max
 </main>
 <script src="db.js"></script>
 <script src="logic.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

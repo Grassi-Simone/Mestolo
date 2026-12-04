@@ -58,27 +58,47 @@
     localStorage.setItem("gemini-model", modelVal());
   }
 
-  async function gemini(body) {
+  // Google answers 503 when a model is overloaded and 429 when a per-minute limit is hit:
+  // both usually clear within seconds, so the page retries before giving up.
+  const RETRY_WAITS = [3, 8, 15];
+  const HINTS = {
+    UNAVAILABLE: "il modello è sovraccarico in questo momento: riprova tra qualche minuto o scegli gemini-flash-lite-latest",
+    RESOURCE_EXHAUSTED: "hai superato un limite del piano gratuito: se è quello giornaliero, si azzera alle 9 del mattino",
+    INVALID_ARGUMENT: "la richiesta non va bene a Google (chiave sbagliata o modello inesistente)",
+    PERMISSION_DENIED: "la chiave non ha il permesso di usare questo modello",
+    NOT_FOUND: "il nome del modello non esiste",
+  };
+
+  async function gemini(body, onWait) {
     const key = keyVal();
     if (!key) throw new Error("manca la chiave: incollala nella sezione 1");
     const t0 = performance.now();
-    const res = await fetch(API + "/v1beta/models/" + encodeURIComponent(modelVal()) + ":generateContent", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify(body),
-    });
-    const ms = Math.round(performance.now() - t0);
-    let data = null;
-    try {
-      data = await res.json();
-    } catch (e) {
-      data = null;
+    for (let attempt = 0; ; attempt++) {
+      const res = await fetch(API + "/v1beta/models/" + encodeURIComponent(modelVal()) + ":generateContent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify(body),
+      });
+      let data = null;
+      try {
+        data = await res.json();
+      } catch (e) {
+        data = null;
+      }
+      if (res.ok) return { data: data, ms: Math.round(performance.now() - t0), attempts: attempt + 1 };
+      const status = data && data.error && data.error.status ? data.error.status : "HTTP " + res.status;
+      const retryable = res.status === 503 || res.status === 429 || res.status === 500;
+      if (retryable && attempt < RETRY_WAITS.length) {
+        const wait = RETRY_WAITS[attempt];
+        if (onWait) onWait("Google risponde " + status + ": riprovo tra " + wait + " secondi (tentativo " + (attempt + 2) + " di " + (RETRY_WAITS.length + 1) + ")…");
+        await sleep(wait * 1000);
+        continue;
+      }
+      const err = new Error(status + (data && data.error ? ": " + data.error.message : ""));
+      err.hint = HINTS[status] || "";
+      err.attempts = attempt + 1;
+      throw err;
     }
-    if (!res.ok) {
-      const msg = data && data.error ? (data.error.status || res.status) + ": " + data.error.message : "HTTP " + res.status;
-      throw new Error(msg);
-    }
-    return { data: data, ms: ms };
   }
 
   const textOf = (data) =>
@@ -97,13 +117,13 @@
     saveKey();
     out.innerHTML = '<p class="hint">Provo…</p>';
     try {
-      const r = await gemini({ contents: [{ parts: [{ text: "Rispondi solo con la parola: ok" }] }] });
+      const r = await gemini({ contents: [{ parts: [{ text: "Rispondi solo con la parola: ok" }] }] }, (m) => (out.innerHTML = '<p class="hint">' + esc(m) + "</p>"));
       const t = textOf(r.data);
-      out.innerHTML = '<p class="ok">La chiave funziona.</p><p class="hint">Risposta: ' + esc(t) + " · " + r.ms + " ms · " + esc(usage(r.data)) + "</p>";
-      await log("chiave", "ok · modello " + modelVal() + " · " + r.ms + " ms · risposta: " + t);
+      out.innerHTML = '<p class="ok">La chiave funziona.</p><p class="hint">Risposta: ' + esc(t) + " · " + r.ms + " ms · tentativi " + r.attempts + " · " + esc(usage(r.data)) + "</p>";
+      await log("chiave", "ok · modello " + modelVal() + " · " + r.ms + " ms · tentativi " + r.attempts + " · risposta: " + t);
     } catch (e) {
-      out.innerHTML = '<p class="bad">Non funziona: ' + esc(e.message) + "</p>";
-      await log("chiave", "errore · modello " + modelVal() + " · " + e.message);
+      out.innerHTML = '<p class="bad">Non funziona: ' + esc(e.message) + "</p>" + (e.hint ? '<p class="hint">' + esc(e.hint) + ".</p>" : "");
+      await log("chiave", "errore · modello " + modelVal() + " · tentativi " + (e.attempts || 1) + " · " + e.message);
     }
   }
 
@@ -263,13 +283,13 @@
       const body = { contents: [{ role: "user", parts: parts }] };
       if (tools) body.tools = tools;
       else body.generationConfig = { responseMimeType: "application/json" };
-      const r = await gemini(body);
+      const r = await gemini(body, note);
       const raw = textOf(r.data);
       const cand = r.data.candidates && r.data.candidates[0];
       const meta = cand && (cand.urlContextMetadata || cand.url_context_metadata);
       const list = meta && (meta.urlMetadata || meta.url_metadata);
       const urlStatus = list ? list.map((u) => (u.retrievedUrl || u.retrieved_url || "") + " → " + (u.urlRetrievalStatus || u.url_retrieval_status || "")).join("; ") : "";
-      const head = what.join(", ") + " · " + modelVal() + " · " + r.ms + " ms · " + usage(r.data) + (urlStatus ? "\nLettura link: " + urlStatus : "");
+      const head = what.join(", ") + " · " + modelVal() + " · " + r.ms + " ms · tentativi " + r.attempts + " · " + usage(r.data) + (urlStatus ? "\nLettura link: " + urlStatus : "");
       let json = null;
       try {
         json = JSON.parse(raw.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, ""));
@@ -294,8 +314,8 @@
         "<details><summary>Vedi la ricetta</summary><pre>" + esc(txt) + "</pre></details>";
       await log("trascrizione", "ok · " + head + "\n" + txt);
     } catch (e) {
-      out.innerHTML = '<p class="bad">Errore: ' + esc(e.message) + "</p>";
-      await log("trascrizione", "errore · " + (what.join(", ") || "nessun materiale") + " · " + e.message);
+      out.innerHTML = '<p class="bad">Errore: ' + esc(e.message) + "</p>" + (e.hint ? '<p class="hint">' + esc(e.hint) + ".</p>" : "");
+      await log("trascrizione", "errore · " + (what.join(", ") || "nessun materiale") + " · " + modelVal() + " · tentativi " + (e.attempts || 1) + " · " + e.message);
     }
   }
 
