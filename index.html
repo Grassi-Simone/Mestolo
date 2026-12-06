@@ -36,71 +36,66 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px;margin:6px 0 0;max
 .bad{color:var(--bad);font-weight:600}
 .status{font-size:14px;margin:6px 0}
 #report{min-height:200px;font:13px/1.4 ui-monospace,Menlo,monospace}
+.todo{padding-left:22px;margin:4px 0}
+.todo li{margin:0 0 12px}
+.todo b{display:block}
+.todo .st{font-size:13px;font-weight:700;margin-left:6px}
+.todo .done{color:var(--ok)}
+.todo .open{color:var(--muted)}
+.nutri{font-size:14px;margin:4px 0}
 .banner{background:var(--ok);color:#fff;padding:10px 12px;border-radius:10px;margin-top:12px;font-weight:600}
 </style>
 </head>
 <body>
-<header><h1>Mestolo · pagina di prova</h1><p>Fase 0: proviamo condivisione, Gemini, timer e salvataggio sul tuo telefono.</p></header>
+<header><h1>Mestolo · prove</h1><p>Le ultime prove prima di costruire l'app vera.</p></header>
 <main>
 <div id="banner" class="banner" hidden></div>
 <p class="status" id="env"></p>
 
 <section>
-<h2>1 · Chiave Gemini</h2>
+<h2>Cosa fare adesso</h2>
+<ol id="todo" class="todo"></ol>
+</section>
+
+<section>
+<h2>1 · Chiave e modello</h2>
 <p class="hint">La chiave resta solo in questo telefono e non finisce mai nel report.</p>
 <label for="key">Chiave API</label>
 <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Incolla la chiave di Google AI Studio">
 <label for="model">Modello</label>
 <input id="model" type="text" spellcheck="false" autocomplete="off" list="models">
-<datalist id="models"><option value="gemini-flash-latest"><option value="gemini-flash-lite-latest"></datalist>
-<p class="hint">Se Google dice che il modello è sovraccarico, prova gemini-flash-lite-latest.</p>
+<datalist id="models"><option value="gemini-flash-lite-latest"><option value="gemini-flash-latest"></datalist>
+<p class="hint">Per le prove usa gemini-flash-lite-latest: risponde in pochi secondi.</p>
 <div class="row"><button id="key-save">Salva</button><button id="key-test" class="primary">Prova la chiave</button></div>
 <div id="key-out"></div>
 </section>
 
 <section>
 <h2>2 · Cosa è arrivato</h2>
-<p class="hint">Da Instagram, Facebook, TikTok, YouTube, Pinterest, Chrome o Galleria scegli Condividi e poi Mestolo prova. Qui compare quello che arriva.</p>
+<p class="hint">Da YouTube, Chrome, Instagram, Facebook o Galleria scegli Condividi e poi Mestolo prova.</p>
 <div id="shares"></div>
 </section>
 
 <section>
 <h2>3 · Prova a mano</h2>
-<p class="hint">Incolla un testo o un link, oppure scegli foto o video dalla galleria.</p>
+<p class="hint">Se la condivisione non va, incolla qui un testo o un link, oppure scegli uno screenshot.</p>
 <textarea id="m-text" placeholder="Testo della ricetta o link"></textarea>
-<label for="m-files">Foto o video</label>
-<input id="m-files" type="file" accept="image/*,video/*" multiple>
+<label for="m-files">Screenshot o foto</label>
+<input id="m-files" type="file" accept="image/*" multiple>
 <div class="row"><button id="m-go" class="primary">Trascrivi con Gemini</button></div>
 <div id="m-out"></div>
 </section>
 
 <section>
-<h2>4 · Timer</h2>
-<p class="hint">Avvia il timer, poi spegni lo schermo o passa a un'altra app e aspetta. Nelle note del report scrivi se hai sentito il suono e visto la notifica.</p>
-<div class="row"><button id="t-notif">Consenti notifiche</button></div>
-<label class="check"><input id="t-wake" type="checkbox"> Tieni lo schermo acceso</label>
-<div class="row"><button id="t-30">Timer 30 secondi</button><button id="t-180" class="primary">Timer 3 minuti</button></div>
-<p class="status" id="t-status"></p>
-</section>
-
-<section>
-<h2>5 · Salvataggio</h2>
-<p class="hint">Chiudi l'app, riavvia il telefono e riaprila: il numero di aperture deve continuare a salire.</p>
-<div class="row"><button id="st-persist">Chiedi archiviazione persistente</button></div>
-<p class="status" id="st-status"></p>
-</section>
-
-<section>
-<h2>6 · Report</h2>
-<p class="hint">Quando hai finito, copia il report e incollalo nella chat con Claude.</p>
+<h2>4 · Report</h2>
 <label for="note">Le tue note</label>
-<textarea id="note" placeholder="Es. timer 3 minuti a schermo spento: suono sì, notifica no"></textarea>
+<textarea id="note" placeholder="Es. la ricetta del sito è completa, manca solo il tempo di riposo"></textarea>
 <div class="row"><button id="r-copy" class="primary">Copia report</button><button id="r-share">Condividi report</button><button id="r-clear">Svuota report</button></div>
 <textarea id="report" readonly aria-label="Report"></textarea>
 </section>
 </main>
 <script src="db.js"></script>
 <script src="logic.js"></script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

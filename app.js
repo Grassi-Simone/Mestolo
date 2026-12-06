@@ -1,13 +1,14 @@
-// Pagina di prova della fase 0 di Mestolo su Android.
-// Prova: condivisione dalle altre app, Gemini (testo, foto, video, link), timer, salvataggio.
+// Pagina di prova della fase 0 di Mestolo su Android, versione 2.
+// Restano: YouTube, un sito di ricette, una ricetta con più preparazioni, e il calcolo
+// delle calorie ingrediente per ingrediente accanto alla stima di Gemini.
 (() => {
   "use strict";
   const L = window.MestoloLogic;
   const DB = window.MestoloProvaDB;
   const $ = (s) => document.querySelector(s);
   const API = "https://generativelanguage.googleapis.com";
-  const DEFAULT_MODEL = "gemini-flash-latest";
-  const INLINE_MAX = 14 * 1024 * 1024; // oltre questa misura il video passa dal caricamento file
+  const DEFAULT_MODEL = "gemini-flash-lite-latest";
+  const PAGE_VERSION = 2;
   let reg = null;
 
   const esc = (s) =>
@@ -25,7 +26,7 @@
     banner.t = setTimeout(() => (b.hidden = true), 4000);
   }
 
-  // ---------- report ----------
+  // ---------- report e lista delle prove ----------
   async function log(kind, text) {
     await DB.add("log", { at: Date.now(), kind: kind, text: text });
     await renderReport();
@@ -34,7 +35,7 @@
   async function renderReport() {
     const items = (await DB.all("log")).sort((a, b) => a.at - b.at);
     const head = [
-      "MESTOLO · REPORT PROVE FASE 0",
+      "MESTOLO · REPORT PROVE FASE 0 (pagina versione " + PAGE_VERSION + ")",
       "Data: " + when(Date.now()),
       "Browser: " + navigator.userAgent,
       "Aperta come app installata: " + (isStandalone() ? "sì" : "no"),
@@ -42,11 +43,41 @@
       "",
     ];
     $("#report").value = head.concat(items.map((e) => "[" + when(e.at) + "] " + String(e.kind).toUpperCase() + "\n" + e.text + "\n")).join("\n");
+    renderTodo(items);
+  }
+
+  const TODO = [
+    { id: "clear", title: "Svuota il report", how: "In fondo alla pagina premi \"Svuota report\": i risultati delle prove di venerdì li ho già." },
+    { id: "youtube", title: "Un video di YouTube", how: "In YouTube apri una ricetta, premi Condividi e scegli Mestolo prova. Poi qui premi \"Trascrivi con Gemini\"." },
+    { id: "sito", title: "Un sito di ricette", how: "In Chrome apri una ricetta, per esempio su GialloZafferano: Condividi, Mestolo prova, poi \"Trascrivi con Gemini\"." },
+    { id: "gruppi", title: "Una ricetta con più preparazioni", how: "Dalla Galleria condividi lo screenshot delle costine in salsa barbecue, o di un'altra ricetta divisa in preparazioni, e trascrivilo." },
+    { id: "report", title: "Mandami il report", how: "Premi \"Copia report\" e incollalo nella chat con Claude." },
+  ];
+
+  function todoDone(items) {
+    const tr = items.filter((e) => e.kind === "trascrizione").map((e) => String(e.text));
+    const ok = (t) => t.indexOf("ok ·") === 0 || t.indexOf("ATTENZIONE") === 0;
+    return {
+      clear: localStorage.getItem("cleared-v" + PAGE_VERSION) === "1",
+      youtube: tr.some((t) => ok(t) && t.indexOf("link youtube") >= 0),
+      sito: tr.some((t) => (ok(t) || t.indexOf("nessuna ricetta") === 0) && t.indexOf("link sito") >= 0),
+      gruppi: tr.some((t) => ok(t) && /preparazioni ([2-9]|\d\d)/.test(t)),
+      report: localStorage.getItem("copied-v" + PAGE_VERSION) === "1",
+    };
+  }
+
+  function renderTodo(items) {
+    const done = todoDone(items);
+    $("#todo").innerHTML = TODO.map(
+      (t) =>
+        "<li><b>" + esc(t.title) + (done[t.id] ? '<span class="st done">fatto</span>' : '<span class="st open">da fare</span>') + "</b>" +
+        '<span class="hint">' + esc(t.how) + "</span></li>"
+    ).join("");
   }
 
   function env() {
     const sw = navigator.serviceWorker && navigator.serviceWorker.controller ? "attivo" : reg ? "registrato" : "assente";
-    $("#env").textContent = "Installata: " + (isStandalone() ? "sì" : "no, aperta nel browser") + " · Service worker: " + sw;
+    $("#env").textContent = "Installata: " + (isStandalone() ? "sì" : "no, aperta nel browser") + " · Service worker: " + sw + " · Versione " + PAGE_VERSION;
   }
 
   // ---------- Gemini ----------
@@ -64,7 +95,7 @@
   const HINTS = {
     UNAVAILABLE: "il modello è sovraccarico in questo momento: riprova tra qualche minuto o scegli gemini-flash-lite-latest",
     RESOURCE_EXHAUSTED: "hai superato un limite del piano gratuito: se è quello giornaliero, si azzera alle 9 del mattino",
-    INVALID_ARGUMENT: "la richiesta non va bene a Google (chiave sbagliata o modello inesistente)",
+    INVALID_ARGUMENT: "la richiesta non va bene a Google (chiave sbagliata, modello inesistente o contenuto non leggibile)",
     PERMISSION_DENIED: "la chiave non ha il permesso di usare questo modello",
     NOT_FOUND: "il nome del modello non esiste",
   };
@@ -119,15 +150,15 @@
     try {
       const r = await gemini({ contents: [{ parts: [{ text: "Rispondi solo con la parola: ok" }] }] }, (m) => (out.innerHTML = '<p class="hint">' + esc(m) + "</p>"));
       const t = textOf(r.data);
-      out.innerHTML = '<p class="ok">La chiave funziona.</p><p class="hint">Risposta: ' + esc(t) + " · " + r.ms + " ms · tentativi " + r.attempts + " · " + esc(usage(r.data)) + "</p>";
-      await log("chiave", "ok · modello " + modelVal() + " · " + r.ms + " ms · tentativi " + r.attempts + " · risposta: " + t);
+      out.innerHTML = '<p class="ok">La chiave funziona.</p><p class="hint">Risposta: ' + esc(t) + " · " + r.ms + " ms · tentativi " + r.attempts + "</p>";
+      await log("chiave", "ok · modello " + modelVal() + " · " + r.ms + " ms · tentativi " + r.attempts);
     } catch (e) {
       out.innerHTML = '<p class="bad">Non funziona: ' + esc(e.message) + "</p>" + (e.hint ? '<p class="hint">' + esc(e.hint) + ".</p>" : "");
       await log("chiave", "errore · modello " + modelVal() + " · tentativi " + (e.attempts || 1) + " · " + e.message);
     }
   }
 
-  // ---------- materiale da mandare ----------
+  // ---------- materiale ----------
   function toBase64(blob) {
     return new Promise((resolve, reject) => {
       const r = new FileReader();
@@ -158,47 +189,14 @@
     return out;
   }
 
-  async function uploadVideo(blob, note) {
-    const key = keyVal();
-    const type = blob.type || "video/mp4";
-    const start = await fetch(API + "/upload/v1beta/files", {
-      method: "POST",
-      headers: {
-        "x-goog-api-key": key,
-        "X-Goog-Upload-Protocol": "resumable",
-        "X-Goog-Upload-Command": "start",
-        "X-Goog-Upload-Header-Content-Length": String(blob.size),
-        "X-Goog-Upload-Header-Content-Type": type,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ file: { display_name: "mestolo-prova" } }),
-    });
-    const upUrl = start.headers.get("x-goog-upload-url");
-    if (!start.ok || !upUrl) throw new Error("caricamento del video non avviato (HTTP " + start.status + (upUrl ? "" : ", indirizzo di caricamento non leggibile") + ")");
-    note("Carico il video (" + mb(blob.size) + ")…");
-    const up = await fetch(upUrl, { method: "POST", headers: { "X-Goog-Upload-Offset": "0", "X-Goog-Upload-Command": "upload, finalize" }, body: blob });
-    if (!up.ok) throw new Error("caricamento del video fallito (HTTP " + up.status + ")");
-    let file = (await up.json()).file;
-    for (let i = 0; i < 90 && file && file.state === "PROCESSING"; i++) {
-      note("Google sta preparando il video…");
-      await sleep(2000);
-      const r = await fetch(API + "/v1beta/" + file.name, { headers: { "x-goog-api-key": key } });
-      file = await r.json();
-    }
-    if (!file || file.state !== "ACTIVE") throw new Error("video non pronto: " + (file && file.state));
-    return { file_data: { mime_type: file.mimeType || type, file_uri: file.uri } };
-  }
-
   const URL_RE = /https?:\/\/[^\s<>"]+/i;
 
   function kindOf(url) {
     try {
-      const h = new URL(url).hostname.replace(/^(www|m|vm|vt)\./, "");
+      const h = new URL(url).hostname.replace(/^(www|m)\./, "");
       if (/(^|\.)youtube\.com$/.test(h) || h === "youtu.be") return "youtube";
       if (/(^|\.)instagram\.com$/.test(h)) return "instagram";
       if (/(^|\.)facebook\.com$/.test(h) || h === "fb.watch") return "facebook";
-      if (/(^|\.)tiktok\.com$/.test(h)) return "tiktok";
-      if (/(^|\.)pinterest\.[a-z.]+$/.test(h) || h === "pin.it") return "pinterest";
       return "sito";
     } catch (e) {
       return "sito";
@@ -224,11 +222,40 @@
     }
   }
 
-  function recipeText(r) {
+  // ---------- calorie calcolate ----------
+  // Gemini tends to misjudge whole-recipe totals; asking it for each ingredient's weight and
+  // values per 100 g and doing the sums here tests whether the lighter model becomes reliable.
+  const NUTRI_PROMPT =
+    "\n\nPer la prova delle calorie, in ogni oggetto di \"ingredients\" aggiungi anche due campi:\n" +
+    "- \"grams\": il peso in grammi della quantità indicata. Se l'unità non è in grammi stimalo con le misure di cucina italiane (per esempio un cucchiaio d'olio pesa circa 10 g). Metti 0 se la quantità è q.b. o se l'ingrediente è acqua.\n" +
+    "- \"per100\": {\"kcal\": numero, \"protein\": numero, \"carbs\": numero, \"fat\": numero}, i valori medi per 100 g dell'ingrediente così come viene usato.";
+
+  function computeNutrition(raw, servings) {
+    const list = Array.isArray(raw.ingredients) ? raw.ingredients : [];
+    const tot = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+    const missing = [];
+    for (const i of list) {
+      const g = Number(i && i.grams);
+      const p = (i && i.per100) || {};
+      if (!(g >= 0) || p.kcal == null || isNaN(Number(p.kcal))) {
+        missing.push(String((i && i.name) || "?"));
+        continue;
+      }
+      for (const k of Object.keys(tot)) tot[k] += (g / 100) * (Number(p[k]) || 0);
+    }
+    const s = Math.max(1, Number(servings) || 1);
+    return { kcal: Math.round(tot.kcal / s), protein: Math.round(tot.protein / s), carbs: Math.round(tot.carbs / s), fat: Math.round(tot.fat / s), missing: missing };
+  }
+
+  function recipeText(r, raw, calc) {
     const n = r.nutrition || {};
+    const byName = new Map((Array.isArray(raw.ingredients) ? raw.ingredients : []).map((i) => [String((i && i.name) || "").trim().toLowerCase(), i]));
     const ing = r.ingredients.map((i) => {
       const q = i.qty == null ? "q.b." : L.formatQty(i.qty, i.unit);
-      return "- " + (i.group ? "[" + i.group + "] " : "") + q + " " + i.name + (i.note ? ", " + i.note : "");
+      const src = byName.get(String(i.name).trim().toLowerCase()) || {};
+      const p = src.per100 || {};
+      const extra = src.grams != null ? " → " + src.grams + " g, " + (p.kcal != null ? p.kcal : "?") + " kcal/100 g" : "";
+      return "- " + (i.group ? "[" + i.group + "] " : "") + q + " " + i.name + (i.note ? ", " + i.note : "") + extra;
     });
     return [
       "Titolo: " + r.title,
@@ -239,14 +266,16 @@
       .concat(ing)
       .concat(["Passaggi (" + r.steps.length + "):"])
       .concat(r.steps.map((s, i) => i + 1 + ". " + s))
-      .concat(["Nutrizione per porzione: " + (n.kcal || "–") + " kcal, proteine " + (n.protein || "–") + " g, carboidrati " + (n.carbs || "–") + " g, grassi " + (n.fat || "–") + " g"])
+      .concat(["Nutrizione per porzione stimata da Gemini: " + (n.kcal || "–") + " kcal, proteine " + (n.protein || "–") + " g, carboidrati " + (n.carbs || "–") + " g, grassi " + (n.fat || "–") + " g"])
+      .concat(["Nutrizione per porzione calcolata dagli ingredienti: " + calc.kcal + " kcal, proteine " + calc.protein + " g, carboidrati " + calc.carbs + " g, grassi " + calc.fat + " g" + (calc.missing.length ? " (senza valori: " + calc.missing.join(", ") + ")" : "")])
       .concat(r.notes ? ["Note: " + r.notes] : [])
       .join("\n");
   }
 
+  // ---------- trascrizione ----------
   async function transcribe(input, out) {
     const note = (m) => (out.innerHTML = '<p class="hint">' + esc(m) + "</p>");
-    let text = String(input.text || "").trim();
+    const text = String(input.text || "").trim();
     let url = String(input.url || "").trim();
     if (!url) {
       const m = text.match(URL_RE);
@@ -254,7 +283,6 @@
     }
     const files = input.files || [];
     const imgs = files.filter((f) => /^image\//.test(f.type));
-    const vids = files.filter((f) => /^video\//.test(f.type));
     const parts = [];
     const lines = [];
     const what = [];
@@ -263,6 +291,7 @@
     try {
       if (!keyVal()) throw new Error("manca la chiave: incollala nella sezione 1");
       saveKey();
+      if (files.length && !imgs.length) throw new Error("qui si provano solo screenshot e foto, non i video");
       for (const f of imgs) {
         note("Preparo le immagini…");
         const p = await imageParts(f.blob || f, 10);
@@ -270,18 +299,6 @@
         parts.push.apply(parts, p);
       }
       if (imgs.length) what.push(imgs.length + " immagini (" + imageCount + " pezzi)");
-      for (const f of vids) {
-        const b = f.blob || f;
-        if (b.size <= INLINE_MAX) {
-          note("Preparo il video…");
-          parts.push({ inline_data: { mime_type: b.type || "video/mp4", data: await toBase64(b) } });
-          what.push("video " + mb(b.size) + " mandato insieme alla richiesta");
-        } else {
-          parts.push(await uploadVideo(b, note));
-          what.push("video " + mb(b.size) + " caricato a parte");
-        }
-      }
-      if (vids.length) lines.push("C'è un video allegato: ascolta l'audio e guarda le immagini, compresi i testi in sovrimpressione.");
       if (url) {
         const k = kindOf(url);
         what.push("link " + k);
@@ -293,14 +310,12 @@
           lines.push("Il video YouTube allegato contiene la ricetta: ascolta l'audio e guarda le immagini.");
         } else {
           tools = [{ url_context: {} }];
-          const urls = [url];
-          if (k === "tiktok") urls.push("https://www.tiktok.com/oembed?url=" + encodeURIComponent(url));
-          lines.push("Leggi la ricetta da " + (urls.length > 1 ? "questi indirizzi" : "questo indirizzo") + ": " + urls.join(" "));
+          lines.push("Leggi la ricetta da questo indirizzo: " + url);
         }
       }
       if (text && text !== url) what.push("testo di " + text.length + " caratteri");
       if (!parts.length && !url && !text) throw new Error("niente da trascrivere");
-      parts.push({ text: (lines.length ? lines.join("\n") + "\n" : "") + L.buildTranscribePrompt(text, imageCount) });
+      parts.push({ text: (lines.length ? lines.join("\n") + "\n" : "") + L.buildTranscribePrompt(text, imageCount) + NUTRI_PROMPT });
       note("Gemini sta trascrivendo…");
       const body = { contents: [{ role: "user", parts: parts }] };
       if (tools) body.tools = tools;
@@ -311,37 +326,42 @@
       const meta = cand && (cand.urlContextMetadata || cand.url_context_metadata);
       const list = meta && (meta.urlMetadata || meta.url_metadata);
       const urlStatus = list ? list.map((u) => (u.retrievedUrl || u.retrieved_url || "") + " → " + (u.urlRetrievalStatus || u.url_retrieval_status || "")).join("; ") : "";
-      const head = what.join(", ") + " · " + modelVal() + " · " + r.ms + " ms · tentativi " + r.attempts + " · " + usage(r.data) + (urlStatus ? "\nLettura link: " + urlStatus : "");
       let json = null;
       try {
         json = JSON.parse(raw.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, ""));
       } catch (e) {
         json = null;
       }
+      const head = () => what.join(", ") + " · " + modelVal() + " · " + r.ms + " ms · tentativi " + r.attempts + " · " + usage(r.data) + (urlStatus ? "\nLettura link: " + urlStatus : "");
       if (!json) {
         out.innerHTML = '<p class="bad">Gemini non ha risposto in JSON.</p><pre>' + esc(raw.slice(0, 2000)) + "</pre>";
-        await log("trascrizione", "risposta non valida · " + head + "\n" + raw.slice(0, 1500));
+        await log("trascrizione", "risposta non valida · " + head() + "\n" + raw.slice(0, 1500));
         return;
       }
       // A link Gemini could not open, with nothing else to read, can still yield a plausible recipe:
       // that recipe is invented, so the page says so instead of reporting a success.
       const linkOk = !!tools && !!list && list.some((u) => /SUCCESS/i.test(String(u.urlRetrievalStatus || u.url_retrieval_status || "")));
-      const onlyLink = !!tools && !imgs.length && !vids.length && text.replace(URL_RE, "").trim().length < 40;
+      const onlyLink = !!tools && !imgs.length && text.replace(URL_RE, "").trim().length < 40;
       const linkLine = tools ? '<p class="hint">Link aperto da Gemini: ' + (linkOk ? "sì" : "no") + "</p>" : "";
       const warn = tools && !linkOk ? (onlyLink ? "Gemini non è riuscito ad aprire il link: questa ricetta è quasi certamente inventata." : "Gemini non è riuscito ad aprire il link: la ricetta viene solo dal resto del materiale.") : "";
       if (json.error) {
         out.innerHTML = '<p class="bad">Nessuna ricetta: ' + esc(json.error) + "</p>" + linkLine;
-        await log("trascrizione", "nessuna ricetta: " + json.error + " · " + head);
+        await log("trascrizione", "nessuna ricetta: " + json.error + " · " + head());
         return;
       }
       const rec = L.normalizeRecipe(json, Date.now());
-      const txt = recipeText(rec);
+      const groups = new Set(rec.ingredients.map((i) => i.group).filter(Boolean)).size;
+      if (groups) what.push("preparazioni " + groups);
+      const calc = computeNutrition(json, rec.servings);
+      const n = rec.nutrition || {};
+      const txt = recipeText(rec, json, calc);
       out.innerHTML =
         (warn ? '<p class="bad">' + esc(warn) + "</p>" : "") +
         '<p class="' + (warn && onlyLink ? "hint" : "ok") + '">Ricetta trascritta: ' + esc(rec.title) + "</p>" + linkLine +
-        '<p class="hint">' + esc(rec.ingredients.length + " ingredienti · " + rec.steps.length + " passaggi · " + r.ms + " ms") + "</p>" +
+        '<p class="hint">' + esc(rec.ingredients.length + " ingredienti · " + (groups ? groups + " preparazioni · " : "") + rec.steps.length + " passaggi · " + Math.round(r.ms / 1000) + " s") + "</p>" +
+        '<p class="nutri">Calorie per porzione: Gemini ' + esc(n.kcal || "–") + " kcal · calcolate " + esc(calc.kcal) + " kcal</p>" +
         "<details><summary>Vedi la ricetta</summary><pre>" + esc(txt) + "</pre></details>";
-      await log("trascrizione", (warn ? "ATTENZIONE: " + warn + "\n" : "") + "ok · " + head + "\n" + txt);
+      await log("trascrizione", (warn ? "ATTENZIONE: " + warn + "\n" : "") + "ok · " + head() + "\n" + txt);
     } catch (e) {
       out.innerHTML = '<p class="bad">Errore: ' + esc(e.message) + "</p>" + (e.hint ? '<p class="hint">' + esc(e.hint) + ".</p>" : "");
       await log("trascrizione", "errore · " + (what.join(", ") || "nessun materiale") + " · " + modelVal() + " · tentativi " + (e.attempts || 1) + " · " + e.message);
@@ -370,20 +390,11 @@
         '<div class="thumbs"></div><div class="row"><button class="primary">Trascrivi con Gemini</button><button>Elimina</button></div><div class="out"></div>';
       const thumbs = card.querySelector(".thumbs");
       for (const f of files) {
-        if (!f.blob) continue;
-        const u = URL.createObjectURL(f.blob);
-        if (/^image\//.test(f.type)) {
-          const im = document.createElement("img");
-          im.src = u;
-          im.alt = "";
-          thumbs.appendChild(im);
-        } else if (/^video\//.test(f.type)) {
-          const v = document.createElement("video");
-          v.src = u;
-          v.controls = true;
-          v.preload = "metadata";
-          thumbs.appendChild(v);
-        }
+        if (!f.blob || !/^image\//.test(f.type)) continue;
+        const im = document.createElement("img");
+        im.src = URL.createObjectURL(f.blob);
+        im.alt = "";
+        thumbs.appendChild(im);
       }
       const [go, del] = card.querySelectorAll(".row button");
       go.onclick = () => transcribe({ text: [it.title, it.text].filter(Boolean).join("\n"), url: it.url, files: files }, card.querySelector(".out"));
@@ -402,7 +413,7 @@
     const items = (await DB.all("shares")).sort((a, b) => b.at - a.at);
     const it = items[0];
     if (!it) return;
-    banner("Arrivato qualcosa: lo trovi nella sezione 2.");
+    banner("Arrivato: lo trovi nella sezione 2.");
     const files = (it.files || []).map((f) => (f.type || "tipo sconosciuto") + " " + mb(f.size));
     await log(
       "condivisione",
@@ -410,89 +421,11 @@
     );
   }
 
-  // ---------- timer ----------
-  let timer = null;
-  let wakeLock = null;
-
-  const tStatus = (m) => ($("#t-status").textContent = m);
-
-  async function setWake(on) {
-    try {
-      if (on && !wakeLock) {
-        wakeLock = await navigator.wakeLock.request("screen");
-        wakeLock.addEventListener("release", () => (wakeLock = null));
-      } else if (!on && wakeLock) {
-        await wakeLock.release();
-        wakeLock = null;
-      }
-    } catch (e) {
-      await log("timer", "schermo sempre acceso non disponibile: " + e.message);
-    }
-  }
-
-  function startTimer(sec) {
-    const due = Date.now() + sec * 1000;
-    let ctx = null;
-    try {
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
-      ctx.resume();
-      for (let i = 0; i < 3; i++) {
-        const o = ctx.createOscillator();
-        const g = ctx.createGain();
-        o.frequency.value = 880;
-        g.gain.value = 0.3;
-        o.connect(g);
-        g.connect(ctx.destination);
-        const t = ctx.currentTime + sec + i * 0.6;
-        o.start(t);
-        o.stop(t + 0.35);
-      }
-    } catch (e) {
-      ctx = null;
-    }
-    timer = { sec: sec, due: due, fired: false, ctx: ctx };
-    setTimeout(() => fire("timer della pagina"), sec * 1000);
-    tStatus("Timer di " + sec + " secondi avviato alle " + new Date().toLocaleTimeString("it-IT") + ".");
-    log("timer", "avviato da " + sec + " s · notifiche " + (typeof Notification === "undefined" ? "non disponibili" : Notification.permission) + " · schermo acceso " + (wakeLock ? "sì" : "no"));
-  }
-
-  function fire(how) {
-    if (!timer || timer.fired) return;
-    timer.fired = true;
-    const late = Math.round((Date.now() - timer.due) / 1000);
-    try {
-      if (navigator.vibrate) navigator.vibrate([300, 120, 300, 120, 300]);
-    } catch (e) {}
-    if (reg && typeof Notification !== "undefined" && Notification.permission === "granted") {
-      reg.showNotification("Timer finito", { body: "Il timer di prova da " + timer.sec + " secondi è scaduto.", tag: "timer", requireInteraction: true, vibrate: [300, 120, 300], icon: "icon-192.png" });
-    }
-    tStatus("Timer scaduto (" + how + ", " + late + " s di ritardo).");
-    log("timer", "scaduto con " + how + " · ritardo " + late + " s · pagina " + (document.visibilityState === "visible" ? "visibile" : "in secondo piano") + " · schermo acceso " + (wakeLock ? "sì" : "no"));
-    const ctx = timer.ctx;
-    setTimeout(() => {
-      try {
-        if (ctx) ctx.close();
-      } catch (e) {}
-    }, 4000);
-  }
-
-  // ---------- salvataggio ----------
-  async function storage(record) {
-    if (record) await DB.add("visits", { at: Date.now() });
-    const v = (await DB.all("visits")).sort((a, b) => b.at - a.at);
-    let persisted = "non disponibile";
-    if (navigator.storage && navigator.storage.persisted) persisted = (await navigator.storage.persisted()) ? "sì" : "no";
-    let est = "";
-    if (navigator.storage && navigator.storage.estimate) {
-      const e = await navigator.storage.estimate();
-      est = mb(e.usage || 0) + " usati su " + mb(e.quota || 0);
-    }
-    $("#st-status").innerHTML =
-      "Aperture salvate: " + v.length + " (ultime: " + v.slice(0, 3).map((x) => esc(when(x.at))).join(", ") + ")<br>Archiviazione persistente: " + persisted + "<br>Spazio: " + esc(est);
-    return { visits: v.length, persisted: persisted };
-  }
-
   // ---------- avvio ----------
+  if (localStorage.getItem("model-v" + PAGE_VERSION) !== "1") {
+    localStorage.setItem("gemini-model", DEFAULT_MODEL);
+    localStorage.setItem("model-v" + PAGE_VERSION, "1");
+  }
   $("#key").value = localStorage.getItem("gemini-key") || "";
   $("#model").value = localStorage.getItem("gemini-model") || DEFAULT_MODEL;
   $("#note").value = localStorage.getItem("note") || "";
@@ -502,28 +435,7 @@
   };
   $("#key-test").onclick = testKey;
   $("#m-go").onclick = () =>
-    transcribe(
-      { text: $("#m-text").value, url: "", files: Array.from($("#m-files").files).map((f) => ({ type: f.type, size: f.size, blob: f })) },
-      $("#m-out")
-    );
-  $("#t-notif").onclick = async () => {
-    if (typeof Notification === "undefined") return log("timer", "notifiche non disponibili");
-    const p = await Notification.requestPermission();
-    await log("timer", "permesso notifiche: " + p);
-  };
-  $("#t-wake").onchange = (e) => setWake(e.target.checked);
-  $("#t-30").onclick = () => startTimer(30);
-  $("#t-180").onclick = () => startTimer(180);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible") return;
-    if ($("#t-wake").checked) setWake(true);
-    if (timer && !timer.fired && Date.now() >= timer.due) fire("ritorno nell'app");
-  });
-  $("#st-persist").onclick = async () => {
-    const ok = navigator.storage && navigator.storage.persist ? await navigator.storage.persist() : false;
-    await log("salvataggio", "archiviazione persistente " + (ok ? "concessa" : "negata"));
-    storage(false);
-  };
+    transcribe({ text: $("#m-text").value, url: "", files: Array.from($("#m-files").files).map((f) => ({ type: f.type, size: f.size, blob: f })) }, $("#m-out"));
   $("#note").oninput = () => {
     localStorage.setItem("note", $("#note").value);
     renderReport();
@@ -532,21 +444,26 @@
     await renderReport();
     try {
       await navigator.clipboard.writeText($("#report").value);
-      banner("Report copiato: incollalo nella chat con Claude.");
     } catch (e) {
       $("#report").select();
       document.execCommand("copy");
-      banner("Report copiato.");
     }
+    localStorage.setItem("copied-v" + PAGE_VERSION, "1");
+    banner("Report copiato: incollalo nella chat con Claude.");
+    renderReport();
   };
   $("#r-share").onclick = async () => {
     await renderReport();
     try {
       await navigator.share({ title: "Report Mestolo", text: $("#report").value });
+      localStorage.setItem("copied-v" + PAGE_VERSION, "1");
+      renderReport();
     } catch (e) {}
   };
   $("#r-clear").onclick = async () => {
     await DB.clear("log");
+    localStorage.setItem("cleared-v" + PAGE_VERSION, "1");
+    localStorage.removeItem("copied-v" + PAGE_VERSION);
     renderReport();
   };
 
@@ -565,7 +482,6 @@
     env();
     await onArrival();
     await renderShares();
-    const s = await storage(true);
-    await log("salvataggio", "apertura n. " + s.visits + " · persistente " + s.persisted + " · installata " + (isStandalone() ? "sì" : "no"));
+    await renderReport();
   })();
 })();
