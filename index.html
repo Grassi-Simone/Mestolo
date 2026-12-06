@@ -21,7 +21,7 @@ section{border-bottom:1px solid var(--line);padding:16px 0}
 h2{font-size:18px;margin:0 0 6px}
 .hint{color:var(--muted);font-size:14px;margin:4px 0 8px}
 label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
-input[type=text],input[type=password],textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
+input[type=text],input[type=password],input[type=url],textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
 textarea{min-height:90px}
 button{font:inherit;font-weight:600;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);margin:6px 6px 0 0;min-height:44px}
 button.primary{background:var(--red);border-color:var(--red);color:#fff}
@@ -58,8 +58,8 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px;margin:6px 0 0;max
 </section>
 
 <section>
-<h2>1 · Chiave e modello</h2>
-<p class="hint">La chiave resta solo in questo telefono e non finisce mai nel report.</p>
+<h2>1 · Impostazioni</h2>
+<p class="hint">Chiave e indirizzo restano solo in questo telefono. La chiave non finisce mai nel report.</p>
 <label for="key">Chiave API</label>
 <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Incolla la chiave di Google AI Studio">
 <label for="model">Modello</label>
@@ -68,6 +68,11 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px;margin:6px 0 0;max
 <p class="hint">Per le prove usa gemini-flash-lite-latest: risponde in pochi secondi.</p>
 <div class="row"><button id="key-save">Salva</button><button id="key-test" class="primary">Prova la chiave</button></div>
 <div id="key-out"></div>
+<label for="ponte">Indirizzo del ponte</label>
+<input id="ponte" type="url" inputmode="url" spellcheck="false" autocomplete="off" placeholder="https://mestolo-ponte….workers.dev">
+<p class="hint">Il ponte legge le pagine dei siti di ricette al posto di Gemini. L'indirizzo te lo dà Cloudflare.</p>
+<div class="row"><button id="ponte-test" class="primary">Prova il ponte</button></div>
+<div id="ponte-out"></div>
 </section>
 
 <section>
@@ -96,6 +101,6 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px;margin:6px 0 0;max
 </main>
 <script src="db.js"></script>
 <script src="logic.js"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

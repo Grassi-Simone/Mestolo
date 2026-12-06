@@ -271,11 +271,13 @@
       if (qty != null) qty = qty * CONVERT[rawUnit][1];
     } else unit = canonUnit(ing.unit);
     if (qty != null) qty = Math.round(qty * 1000) / 1000;
+    const note = str(ing.note != null ? ing.note : ing.notes, 200);
     return splitPurpose({
       qty: qty,
       unit: unit,
       name: name,
-      note: str(ing.note != null ? ing.note : ing.notes, 200),
+      // The list already prints "q.b." for a missing quantity: a note saying only that repeats it.
+      note: QB.test(normText(note)) ? "" : note,
       aisle: pick(AISLES, AISLE_WORDS, ing.aisle, "Altro"),
       group: tidyGroup(ing.group != null ? ing.group : ing.section),
     });

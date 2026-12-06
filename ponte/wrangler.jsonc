@@ -1,0 +1,6 @@
+{
+  // Ponte di Mestolo: scarica la pagina di una ricetta su richiesta dell'app e ne estrae i dati.
+  "name": "mestolo-ponte",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01"
+}

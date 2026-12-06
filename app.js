@@ -1,6 +1,6 @@
-// Pagina di prova della fase 0 di Mestolo su Android, versione 2.
-// Restano: YouTube, un sito di ricette, una ricetta con più preparazioni, e il calcolo
-// delle calorie ingrediente per ingrediente accanto alla stima di Gemini.
+// Pagina di prova della fase 0 di Mestolo su Android, versione 3.
+// Resta da capire se il ponte su Cloudflare riesce a leggere le ricette dei siti
+// (GialloZafferano e almeno un altro) quando Gemini da solo non ci riesce.
 (() => {
   "use strict";
   const L = window.MestoloLogic;
@@ -8,7 +8,7 @@
   const $ = (s) => document.querySelector(s);
   const API = "https://generativelanguage.googleapis.com";
   const DEFAULT_MODEL = "gemini-flash-lite-latest";
-  const PAGE_VERSION = 2;
+  const PAGE_VERSION = 3;
   let reg = null;
 
   const esc = (s) =>
@@ -47,21 +47,23 @@
   }
 
   const TODO = [
-    { id: "clear", title: "Svuota il report", how: "In fondo alla pagina premi \"Svuota report\": i risultati delle prove di venerdì li ho già." },
-    { id: "youtube", title: "Un video di YouTube", how: "In YouTube apri una ricetta, premi Condividi e scegli Mestolo prova. Poi qui premi \"Trascrivi con Gemini\"." },
-    { id: "sito", title: "Un sito di ricette", how: "In Chrome apri una ricetta, per esempio su GialloZafferano: Condividi, Mestolo prova, poi \"Trascrivi con Gemini\"." },
-    { id: "gruppi", title: "Una ricetta con più preparazioni", how: "Dalla Galleria condividi lo screenshot delle costine in salsa barbecue, o di un'altra ricetta divisa in preparazioni, e trascrivilo." },
+    { id: "clear", title: "Svuota il report", how: "In fondo alla pagina premi \"Svuota report\": il report della versione 2 l'ho già letto." },
+    { id: "ponte", title: "Collega il ponte", how: "Nella sezione 1 incolla l'indirizzo che ti ha dato Cloudflare e premi \"Prova il ponte\"." },
+    { id: "gz", title: "Una ricetta di GialloZafferano", how: "In Chrome apri una ricetta su GialloZafferano, premi Condividi e scegli Mestolo prova. Poi qui premi \"Trascrivi con Gemini\"." },
+    { id: "sito2", title: "Una ricetta da un altro sito", how: "Fai la stessa cosa con un altro sito di ricette, per esempio Fatto in casa da Benedetta, Misya o Cookist." },
     { id: "report", title: "Mandami il report", how: "Premi \"Copia report\" e incollalo nella chat con Claude." },
   ];
 
   function todoDone(items) {
     const tr = items.filter((e) => e.kind === "trascrizione").map((e) => String(e.text));
-    const ok = (t) => t.indexOf("ok ·") === 0 || t.indexOf("ATTENZIONE") === 0;
+    // A transcription that ended (with a recipe, a warning or "no recipe") answers the question for that site.
+    const ended = (t) => /^(ok ·|ATTENZIONE|nessuna ricetta)/.test(t);
+    const site = (t) => (t.match(/link sito \(([^)]+)\)/) || [])[1] || "";
     return {
       clear: localStorage.getItem("cleared-v" + PAGE_VERSION) === "1",
-      youtube: tr.some((t) => ok(t) && t.indexOf("link youtube") >= 0),
-      sito: tr.some((t) => (ok(t) || t.indexOf("nessuna ricetta") === 0) && t.indexOf("link sito") >= 0),
-      gruppi: tr.some((t) => ok(t) && /preparazioni ([2-9]|\d\d)/.test(t)),
+      ponte: items.some((e) => e.kind === "ponte" && String(e.text).indexOf("ok") === 0),
+      gz: tr.some((t) => ended(t) && /giallozafferano/i.test(site(t))),
+      sito2: tr.some((t) => ended(t) && site(t) !== "" && !/giallozafferano/i.test(site(t))),
       report: localStorage.getItem("copied-v" + PAGE_VERSION) === "1",
     };
   }
@@ -84,9 +86,25 @@
   const keyVal = () => ($("#key").value || "").trim();
   const modelVal = () => ($("#model").value || "").trim() || DEFAULT_MODEL;
 
+  // The bridge answers at the root of its own address: whatever was pasted (with or without
+  // https, with a trailing slash or a path) is reduced to that.
+  function ponteVal() {
+    let s = ($("#ponte").value || "").trim();
+    if (!s) return "";
+    if (!/^[a-z]+:\/\//i.test(s)) s = "https://" + s;
+    try {
+      const u = new URL(s);
+      return u.protocol === "https:" ? u.origin : "";
+    } catch (e) {
+      return "";
+    }
+  }
+
   function saveKey() {
     localStorage.setItem("gemini-key", keyVal());
     localStorage.setItem("gemini-model", modelVal());
+    if (ponteVal()) $("#ponte").value = ponteVal();
+    localStorage.setItem("ponte-url", ponteVal());
   }
 
   // Google answers 503 when a model is overloaded and 429 when a per-minute limit is hit:
@@ -158,6 +176,115 @@
     }
   }
 
+  // ---------- ponte ----------
+  async function ponteFetch(target) {
+    const base = ponteVal();
+    if (!base) throw new Error("manca l'indirizzo del ponte: incollalo nella sezione 1");
+    let res;
+    try {
+      res = await fetch(base + "/?url=" + encodeURIComponent(target), { signal: AbortSignal.timeout(25000) });
+    } catch (e) {
+      throw new Error("il ponte non risponde (" + (e.name === "TimeoutError" ? "nessuna risposta in 25 secondi" : e.message) + "): controlla l'indirizzo");
+    }
+    let data = null;
+    try {
+      data = await res.json();
+    } catch (e) {
+      data = null;
+    }
+    if (!data || typeof data !== "object") throw new Error("il ponte ha risposto in modo inatteso (HTTP " + res.status + ")");
+    return data;
+  }
+
+  async function testPonte() {
+    const out = $("#ponte-out");
+    saveKey();
+    out.innerHTML = '<p class="hint">Provo…</p>';
+    const t0 = performance.now();
+    try {
+      const p = await ponteFetch("https://example.com/");
+      const ms = Math.round(performance.now() - t0);
+      if (!p.ok) throw new Error(p.error || "risposta senza dettagli");
+      out.innerHTML = '<p class="ok">Il ponte funziona.</p><p class="hint">Ha letto una pagina di prova in ' + ms + " ms.</p>";
+      await log("ponte", "ok · pagina di prova letta in " + ms + " ms");
+    } catch (e) {
+      out.innerHTML = '<p class="bad">Non funziona: ' + esc(e.message) + "</p>";
+      await log("ponte", "errore · " + e.message);
+    }
+  }
+
+  // ISO 8601 durations as sites publish them (PT1H20M) become minutes.
+  function isoMin(s) {
+    const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i.exec(String(s || "").trim());
+    if (!m || !(m[1] || m[2] || m[3] || m[4])) return null;
+    return (+m[1] || 0) * 1440 + (+m[2] || 0) * 60 + (+m[3] || 0) + Math.round((+m[4] || 0) / 60);
+  }
+
+  // The recipe the site publishes for search engines, written out as plain text for Gemini.
+  function schemaText(r, title, url) {
+    const dur = (s) => (isoMin(s) != null ? isoMin(s) + " min" : String(s));
+    const out = ["Titolo: " + (r.name || title || "")];
+    if (r.author) out.push("Autore indicato dal sito: " + r.author);
+    if (r.recipeCategory) out.push("Categoria: " + r.recipeCategory);
+    if (r.recipeYield) out.push("Dosi: " + r.recipeYield);
+    const times = [["Preparazione", r.prepTime], ["Cottura", r.cookTime], ["Totale", r.totalTime]].filter((t) => t[1]).map((t) => t[0] + ": " + dur(t[1]));
+    if (times.length) out.push(times.join(" · "));
+    if (r.description) out.push("Descrizione: " + r.description);
+    out.push("Ingredienti:");
+    for (const i of r.recipeIngredient || []) out.push("- " + i);
+    out.push("Procedimento:");
+    let n = 0;
+    for (const s of r.recipeInstructions || []) {
+      if (s && typeof s === "object") {
+        out.push(s.section + ":");
+        for (const x of s.steps || []) out.push(++n + ". " + x);
+      } else out.push(++n + ". " + s);
+    }
+    const nutri = Object.entries(r.nutrition || {}).filter((e) => e[1]).map((e) => e[0] + " " + e[1]);
+    if (nutri.length) out.push("Valori nutrizionali indicati dal sito: " + nutri.join(", "));
+    out.push("Fonte: " + url);
+    return out.join("\n");
+  }
+
+  // Readable text of a page without recipe data: menus, footers, scripts and styles are dropped.
+  function pageText(html) {
+    const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
+    doc.querySelectorAll("script,style,noscript,svg,template,iframe,nav,footer,form,button,select").forEach((n) => n.remove());
+    doc.querySelectorAll("br,p,li,h1,h2,h3,h4,h5,h6,div,tr,section,article,dd,dt,blockquote,pre").forEach((n) => n.append("\n"));
+    const text = (doc.title ? doc.title + "\n" : "") + (doc.body ? doc.body.textContent : "");
+    return text.replace(/[ \t\f\v ]+/g, " ").replace(/\s*\n\s*/g, "\n").replace(/\n{2,}/g, "\n").trim().slice(0, 30000);
+  }
+
+  const kcalOf = (n) => {
+    const v = L.parseNum(String((n && n.calories) || "").replace(/[^\d.,]/g, " ").trim().split(" ")[0]);
+    return v != null ? Math.round(v) : null;
+  };
+
+  // Asks the bridge for the page. Returns the text for Gemini when there is one, and a line for the report.
+  async function viaPonte(url, note) {
+    if (!ponteVal()) return { line: "Ponte: non impostato" };
+    note("Il ponte sta leggendo la pagina…");
+    const t0 = performance.now();
+    try {
+      const p = await ponteFetch(url);
+      const tail =
+        " · " + Math.round(performance.now() - t0) + " ms in tutto" + (p.ms != null ? ", " + p.ms + " ms dal sito" : "") + (p.status ? " · HTTP " + p.status : "") +
+        (p.finalUrl && p.finalUrl !== url ? " · arrivato a " + p.finalUrl : "");
+      const n = p.recipe ? (p.recipe.recipeIngredient || []).length : 0;
+      if (p.ok && n) {
+        return { text: schemaText(p.recipe, p.title, p.finalUrl || url), kcal: kcalOf(p.recipe.nutrition), line: "Ponte: ricetta del sito (schema.org), " + n + " ingredienti" + tail };
+      }
+      if (p.ok) {
+        const t = pageText(p.html);
+        if (t.length >= 200) return { text: t, line: "Ponte: testo della pagina, " + t.length + " caratteri" + tail };
+        return { line: "Ponte: pagina quasi vuota (" + t.length + " caratteri)" + tail };
+      }
+      return { line: "Ponte: errore, " + (p.error || "risposta senza dettagli") + tail };
+    } catch (e) {
+      return { line: "Ponte: " + e.message };
+    }
+  }
+
   // ---------- materiale ----------
   function toBase64(blob) {
     return new Promise((resolve, reject) => {
@@ -190,6 +317,14 @@
   }
 
   const URL_RE = /https?:\/\/[^\s<>"]+/i;
+
+  function hostOf(url) {
+    try {
+      return new URL(url).hostname.replace(/^www\./, "");
+    } catch (e) {
+      return "indirizzo non valido";
+    }
+  }
 
   function kindOf(url) {
     try {
@@ -230,31 +365,44 @@
     "- \"grams\": il peso in grammi della quantità indicata. Se l'unità non è in grammi stimalo con le misure di cucina italiane (per esempio un cucchiaio d'olio pesa circa 10 g). Metti 0 se la quantità è q.b. o se l'ingrediente è acqua.\n" +
     "- \"per100\": {\"kcal\": numero, \"protein\": numero, \"carbs\": numero, \"fat\": numero}, i valori medi per 100 g dell'ingrediente così come viene usato.";
 
-  function computeNutrition(raw, servings) {
-    const list = Array.isArray(raw.ingredients) ? raw.ingredients : [];
+  const METRIC = { g: 1, kg: 1000, ml: 1, l: 1000 };
+  const rawByName = (raw) => new Map((Array.isArray(raw.ingredients) ? raw.ingredients : []).map((i) => [L.normText(i && i.name), i || {}]));
+
+  // Weight of one ingredient: taken from the dose when it is in g, kg, ml or l (a millilitre counted
+  // as a gram), because Gemini's own estimate was wrong there in the version 2 tests; otherwise Gemini's.
+  function gramsOf(ing, src) {
+    if (ing.qty != null && METRIC[ing.unit]) return { g: Math.round(ing.qty * METRIC[ing.unit]), how: "dalla dose" };
+    if (src && src.grams != null && Number(src.grams) >= 0) return { g: Number(src.grams), how: "stima" };
+    return null;
+  }
+
+  function computeNutrition(rec, raw) {
+    const byName = rawByName(raw);
     const tot = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
     const missing = [];
-    for (const i of list) {
-      const g = Number(i && i.grams);
-      const p = (i && i.per100) || {};
-      if (!(g >= 0) || p.kcal == null || isNaN(Number(p.kcal))) {
-        missing.push(String((i && i.name) || "?"));
+    for (const i of rec.ingredients) {
+      const src = byName.get(L.normText(i.name)) || {};
+      const gr = gramsOf(i, src);
+      const p = src.per100 || {};
+      if (!gr || p.kcal == null || isNaN(Number(p.kcal))) {
+        missing.push(i.name);
         continue;
       }
-      for (const k of Object.keys(tot)) tot[k] += (g / 100) * (Number(p[k]) || 0);
+      for (const k of Object.keys(tot)) tot[k] += (gr.g / 100) * (Number(p[k]) || 0);
     }
-    const s = Math.max(1, Number(servings) || 1);
+    const s = Math.max(1, Number(rec.servings) || 1);
     return { kcal: Math.round(tot.kcal / s), protein: Math.round(tot.protein / s), carbs: Math.round(tot.carbs / s), fat: Math.round(tot.fat / s), missing: missing };
   }
 
   function recipeText(r, raw, calc) {
     const n = r.nutrition || {};
-    const byName = new Map((Array.isArray(raw.ingredients) ? raw.ingredients : []).map((i) => [String((i && i.name) || "").trim().toLowerCase(), i]));
+    const byName = rawByName(raw);
     const ing = r.ingredients.map((i) => {
       const q = i.qty == null ? "q.b." : L.formatQty(i.qty, i.unit);
-      const src = byName.get(String(i.name).trim().toLowerCase()) || {};
+      const src = byName.get(L.normText(i.name)) || {};
+      const gr = gramsOf(i, src);
       const p = src.per100 || {};
-      const extra = src.grams != null ? " → " + src.grams + " g, " + (p.kcal != null ? p.kcal : "?") + " kcal/100 g" : "";
+      const extra = gr ? " → " + gr.g + " g (" + gr.how + "), " + (p.kcal != null ? p.kcal : "?") + " kcal/100 g" : "";
       return "- " + (i.group ? "[" + i.group + "] " : "") + q + " " + i.name + (i.note ? ", " + i.note : "") + extra;
     });
     return [
@@ -266,6 +414,7 @@
       .concat(ing)
       .concat(["Passaggi (" + r.steps.length + "):"])
       .concat(r.steps.map((s, i) => i + 1 + ". " + s))
+      .concat(calc.site != null ? ["Calorie per porzione indicate dal sito: " + calc.site + " kcal"] : [])
       .concat(["Nutrizione per porzione stimata da Gemini: " + (n.kcal || "–") + " kcal, proteine " + (n.protein || "–") + " g, carboidrati " + (n.carbs || "–") + " g, grassi " + (n.fat || "–") + " g"])
       .concat(["Nutrizione per porzione calcolata dagli ingredienti: " + calc.kcal + " kcal, proteine " + calc.protein + " g, carboidrati " + calc.carbs + " g, grassi " + calc.fat + " g" + (calc.missing.length ? " (senza valori: " + calc.missing.join(", ") + ")" : "")])
       .concat(r.notes ? ["Note: " + r.notes] : [])
@@ -288,6 +437,7 @@
     const what = [];
     let tools = null;
     let imageCount = 0;
+    let bridge = { line: "" };
     try {
       if (!keyVal()) throw new Error("manca la chiave: incollala nella sezione 1");
       saveKey();
@@ -301,21 +451,22 @@
       if (imgs.length) what.push(imgs.length + " immagini (" + imageCount + " pezzi)");
       if (url) {
         const k = kindOf(url);
-        what.push("link " + k);
+        what.push("link " + k + (k === "sito" ? " (" + hostOf(url) + ")" : ""));
+        if (k === "sito") bridge = await viaPonte(url, note);
         if (k === "youtube") {
           const id = youtubeId(url);
           if (!id) throw new Error("nel link di YouTube non trovo il codice del video");
           parts.push({ file_data: { file_uri: "https://www.youtube.com/watch?v=" + id } });
           what.push("video " + id);
           lines.push("Il video YouTube allegato contiene la ricetta: ascolta l'audio e guarda le immagini.");
-        } else {
+        } else if (!bridge.text) {
           tools = [{ url_context: {} }];
           lines.push("Leggi la ricetta da questo indirizzo: " + url);
         }
       }
       if (text && text !== url) what.push("testo di " + text.length + " caratteri");
       if (!parts.length && !url && !text) throw new Error("niente da trascrivere");
-      parts.push({ text: (lines.length ? lines.join("\n") + "\n" : "") + L.buildTranscribePrompt(text, imageCount) + NUTRI_PROMPT });
+      parts.push({ text: (lines.length ? lines.join("\n") + "\n" : "") + L.buildTranscribePrompt(bridge.text || text, imageCount) + NUTRI_PROMPT });
       note("Gemini sta trascrivendo…");
       const body = { contents: [{ role: "user", parts: parts }] };
       if (tools) body.tools = tools;
@@ -332,7 +483,10 @@
       } catch (e) {
         json = null;
       }
-      const head = () => what.join(", ") + " · " + modelVal() + " · " + r.ms + " ms · tentativi " + r.attempts + " · " + usage(r.data) + (urlStatus ? "\nLettura link: " + urlStatus : "");
+      const head = () =>
+        what.join(", ") + " · " + modelVal() + " · " + r.ms + " ms · tentativi " + r.attempts + " · " + usage(r.data) +
+        (bridge.line ? "\n" + bridge.line : "") + (urlStatus ? "\nLettura link: " + urlStatus : "");
+      const bridgeLine = bridge.line ? '<p class="hint">' + esc(bridge.line) + "</p>" : "";
       if (!json) {
         out.innerHTML = '<p class="bad">Gemini non ha risposto in JSON.</p><pre>' + esc(raw.slice(0, 2000)) + "</pre>";
         await log("trascrizione", "risposta non valida · " + head() + "\n" + raw.slice(0, 1500));
@@ -345,26 +499,27 @@
       const linkLine = tools ? '<p class="hint">Link aperto da Gemini: ' + (linkOk ? "sì" : "no") + "</p>" : "";
       const warn = tools && !linkOk ? (onlyLink ? "Gemini non è riuscito ad aprire il link: questa ricetta è quasi certamente inventata." : "Gemini non è riuscito ad aprire il link: la ricetta viene solo dal resto del materiale.") : "";
       if (json.error) {
-        out.innerHTML = '<p class="bad">Nessuna ricetta: ' + esc(json.error) + "</p>" + linkLine;
+        out.innerHTML = '<p class="bad">Nessuna ricetta: ' + esc(json.error) + "</p>" + bridgeLine + linkLine;
         await log("trascrizione", "nessuna ricetta: " + json.error + " · " + head());
         return;
       }
       const rec = L.normalizeRecipe(json, Date.now());
       const groups = new Set(rec.ingredients.map((i) => i.group).filter(Boolean)).size;
       if (groups) what.push("preparazioni " + groups);
-      const calc = computeNutrition(json, rec.servings);
+      const calc = computeNutrition(rec, json);
+      calc.site = bridge.kcal != null ? bridge.kcal : null;
       const n = rec.nutrition || {};
       const txt = recipeText(rec, json, calc);
       out.innerHTML =
         (warn ? '<p class="bad">' + esc(warn) + "</p>" : "") +
-        '<p class="' + (warn && onlyLink ? "hint" : "ok") + '">Ricetta trascritta: ' + esc(rec.title) + "</p>" + linkLine +
+        '<p class="' + (warn && onlyLink ? "hint" : "ok") + '">Ricetta trascritta: ' + esc(rec.title) + "</p>" + bridgeLine + linkLine +
         '<p class="hint">' + esc(rec.ingredients.length + " ingredienti · " + (groups ? groups + " preparazioni · " : "") + rec.steps.length + " passaggi · " + Math.round(r.ms / 1000) + " s") + "</p>" +
-        '<p class="nutri">Calorie per porzione: Gemini ' + esc(n.kcal || "–") + " kcal · calcolate " + esc(calc.kcal) + " kcal</p>" +
+        '<p class="nutri">Calorie per porzione: ' + (calc.site != null ? "sito " + esc(calc.site) + " kcal · " : "") + "Gemini " + esc(n.kcal || "–") + " kcal · calcolate " + esc(calc.kcal) + " kcal</p>" +
         "<details><summary>Vedi la ricetta</summary><pre>" + esc(txt) + "</pre></details>";
       await log("trascrizione", (warn ? "ATTENZIONE: " + warn + "\n" : "") + "ok · " + head() + "\n" + txt);
     } catch (e) {
-      out.innerHTML = '<p class="bad">Errore: ' + esc(e.message) + "</p>" + (e.hint ? '<p class="hint">' + esc(e.hint) + ".</p>" : "");
-      await log("trascrizione", "errore · " + (what.join(", ") || "nessun materiale") + " · " + modelVal() + " · tentativi " + (e.attempts || 1) + " · " + e.message);
+      out.innerHTML = '<p class="bad">Errore: ' + esc(e.message) + "</p>" + (e.hint ? '<p class="hint">' + esc(e.hint) + ".</p>" : "") + (bridge.line ? '<p class="hint">' + esc(bridge.line) + "</p>" : "");
+      await log("trascrizione", "errore · " + (what.join(", ") || "nessun materiale") + " · " + modelVal() + " · tentativi " + (e.attempts || 1) + " · " + e.message + (bridge.line ? "\n" + bridge.line : ""));
     }
   }
 
@@ -429,11 +584,14 @@
   $("#key").value = localStorage.getItem("gemini-key") || "";
   $("#model").value = localStorage.getItem("gemini-model") || DEFAULT_MODEL;
   $("#note").value = localStorage.getItem("note") || "";
+  $("#ponte").value = localStorage.getItem("ponte-url") || "";
   $("#key-save").onclick = () => {
     saveKey();
     banner("Salvato in questo telefono.");
   };
   $("#key-test").onclick = testKey;
+  $("#ponte-test").onclick = testPonte;
+  $("#ponte").onchange = () => saveKey();
   $("#m-go").onclick = () =>
     transcribe({ text: $("#m-text").value, url: "", files: Array.from($("#m-files").files).map((f) => ({ type: f.type, size: f.size, blob: f })) }, $("#m-out"));
   $("#note").oninput = () => {
