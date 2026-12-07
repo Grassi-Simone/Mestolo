@@ -4,6 +4,8 @@
   const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ESC[c]);
+  // Photos live in the phone's database; the service worker serves them at this path, relative to the app.
+  const photoSrc = (id) => "_blob/" + id;
   const icon = (id, cls) => '<svg class="ic ' + (cls || "") + '" aria-hidden="true"><use href="#i-' + id + '"/></svg>';
   const fmtInt = (n) => new Intl.NumberFormat("it-IT").format(Math.round(n));
   const mins = (m) => (m >= 60 ? Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : "") : m + " min");
@@ -30,7 +32,7 @@
   const artSvg = (course) => '<svg viewBox="0 0 160 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + ART[slug(course)] + "</svg>";
   const picHTML = (r, cls) =>
     '<div class="art c-' + slug(r.course) + " " + (cls || "") + '">' + artSvg(r.course) +
-    (r.photoId ? '<img data-photo src="/_blob/' + esc(r.photoId) + '" alt="">' : "") + "</div>";
+    (r.photoId ? '<img data-photo src="' + esc(photoSrc(r.photoId)) + '" alt="">' : "") + "</div>";
   function wirePhotos(root) {
     for (const img of $$("img[data-photo]", root)) img.addEventListener("error", () => img.remove(), { once: true });
   }
@@ -478,7 +480,7 @@
       return;
     }
     const course = ($("#ed-course") || {}).value || "Altro";
-    const src = editor.photoId ? editor.photoUrl || "/_blob/" + editor.photoId : "";
+    const src = editor.photoId ? editor.photoUrl || photoSrc(editor.photoId) : "";
     box.innerHTML =
       '<div class="art c-' + slug(course) + '">' + artSvg(course) + (src ? '<img data-photo src="' + esc(src) + '" alt="">' : "") + "</div>" +
       '<div class="ed-photo-btns"><label class="btn">' + icon("image") + (editor.photoId ? "Cambia foto" : "Aggiungi foto") +

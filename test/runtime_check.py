@@ -14,18 +14,34 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 errors = []
 
 
+class Handler(http.server.SimpleHTTPRequestHandler):
+    """Serves the repository; /sw.js comes from public/ so its scope covers the test page."""
+
+    def translate_path(self, path):
+        if path.split("?")[0] == "/sw.js":
+            return str(ROOT / "public" / "sw.js")
+        return super().translate_path(path)
+
+    def log_message(self, *a):
+        pass
+
+
 def serve():
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT))
-    handler.log_message = lambda *a: None
+    handler = functools.partial(Handler, directory=str(ROOT))
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, "http://127.0.0.1:%d/" % srv.server_address[1]
 
 
+def expected_404(m):
+    """A deleted photo answers 404 on purpose: that console line is not an error of the app."""
+    return "404" in m.text and "/_blob/" in (m.location or {}).get("url", "")
+
+
 def new_page(browser, base):
     ctx = browser.new_context()
     page = ctx.new_page()
-    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" and not expected_404(m) else None)
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.goto(base + "test/runtime.html")
     return ctx, page
@@ -119,7 +135,46 @@ def task_db(browser, base):
     ctx.close()
 
 
-TASKS = {"db": task_db}
+def task_foto(browser, base):
+    ctx, page = new_page(browser, base)
+    page.evaluate("""async () => {
+      await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
+    }""")
+    page.reload()
+    page.wait_for_function("!!navigator.serviceWorker.controller")
+    r = page.evaluate("""async () => {
+      const c = document.createElement("canvas");
+      c.width = 40; c.height = 30;
+      c.getContext("2d").fillRect(0, 0, 40, 30);
+      const blob = await new Promise((res) => c.toBlob(res, "image/png"));
+      const a = MestoloAssets.create(await MestoloDB.open("mestolo"));
+      const up = await a.upload(blob, {type: "image/png"});
+      const back = await a.get(up.id);
+      const img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error("img error")); img.src = up.url; });
+      const list = await a.list();
+      const del = await a.delete(up.id);
+      const after = await fetch(up.url);
+      return {idLen: up.id.length, url: up.url === "_blob/" + up.id, size: up.sizeBytes === blob.size, type: up.contentType,
+              backSize: back.size === blob.size, width: img.naturalWidth, listed: list.assets.some((x) => x.id === up.id),
+              del: del.deleted, status: after.status, gone: (await a.get(up.id)) === null};
+    }""")
+    assert r == {"idLen": 32, "url": True, "size": True, "type": "image/png", "backSize": True, "width": 40, "listed": True,
+                 "del": True, "status": 404, "gone": True}, r
+    r = page.evaluate("""async () => {
+      const a = MestoloAssets.create(await MestoloDB.open("mestolo"));
+      const real = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function () { throw new DOMException("full", "QuotaExceededError"); };
+      try { await a.upload(new Blob(["x"], {type: "image/jpeg"}), {type: "image/jpeg"}); return "no error"; }
+      catch (e) { return e.code; }
+      finally { IDBObjectStore.prototype.put = real; }
+    }""")
+    assert r == "quota_or_state", r
+    ctx.close()
+
+
+TASKS = {"db": task_db, "foto": task_foto}
 
 
 def main():
