@@ -2,5 +2,7 @@
   "name": "mestolo",
   "private": true,
   "type": "commonjs",
-  "scripts": { "test": "node --test test/*.test.js" }
+  "scripts": {
+    "test": "node --test test/*.test.js test/*.test.mjs"
+  }
 }
