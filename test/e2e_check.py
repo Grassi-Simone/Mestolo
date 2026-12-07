@@ -78,22 +78,29 @@ def task_flow(browser, base):
     expect(page.locator(".empty")).to_contain_text("Il ricettario è vuoto", timeout=8000)
     page.wait_for_function("!!navigator.serviceWorker.controller", timeout=8000)
 
-    # no key: a clear message, nothing sent to Gemini, the pasted text stays
+    # no key: a clear message, nothing sent to Gemini, the pasted text and the screenshot stay
+    shot = SHOTS / "e2e-screenshot.png"
+    png(shot, 60, 90)
     page.goto(base + "#importa")
     page.fill("#imp-text", TEXT)
+    page.set_input_files("#imp-files", str(shot))
+    expect(page.locator("#thumbs .thumb")).to_have_count(1, timeout=5000)
     page.click("[data-act='transcribe']")
     expect(page.locator("#imp-err")).to_contain_text("Per trascrivere serve la chiave di Gemini", timeout=5000)
     expect(page.locator("#imp-text")).to_have_value(TEXT)
     assert calls == [], calls
 
+    # ... and they are still there after the trip to Settings
     page.click("#imp-err a[href='#impostazioni']")
     page.fill("#set-key", "CHIAVE-DI-PROVA")
     page.click("[data-act='settings-save']")
     page.goto(base + "#importa")
-    page.fill("#imp-text", TEXT)
+    expect(page.locator("#imp-text")).to_have_value(TEXT)
+    expect(page.locator("#thumbs .thumb")).to_have_count(1)
     page.click("[data-act='transcribe']")
     expect(page.locator("h1.r-title")).to_have_text("Vellutata di zucca", timeout=8000)
     assert len(calls) == 1 and TEXT in calls[0]["contents"][0]["parts"][-1]["text"], calls
+    assert "inline_data" in calls[0]["contents"][0]["parts"][0] or "inlineData" in calls[0]["contents"][0]["parts"][0], calls[0]["contents"][0]["parts"][0].keys()
     # 500 g zucca (the dose, not Gemini's 10 g) + 100 g cipolla + 20 g olio, for 2 servings
     expect(page.locator(".nutri")).to_contain_text("calcolate dagli ingredienti")
     expect(page.locator(".nutri .kcal")).to_contain_text("173")

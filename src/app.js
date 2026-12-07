@@ -616,7 +616,8 @@
   }
 
   // ---------- import: pasted text or screenshots -> Gemini -> saved recipe ----------
-  const imp = { files: [], busy: false, ctl: null, offReason: "" };
+  // The import draft (text, author, screenshots) lives here, so a trip to Settings to fix the key does not lose it.
+  const imp = { files: [], busy: false, ctl: null, offReason: "", text: "", author: "" };
   const LADLE =
     '<svg viewBox="0 0 120 96" aria-hidden="true"><ellipse cx="60" cy="90" rx="40" ry="4" fill="currentColor" opacity=".12"/>' +
     '<g class="ladle"><path d="M60 6l-5 40" stroke="var(--muted)" stroke-width="5" stroke-linecap="round"/><ellipse cx="54" cy="47" rx="10" ry="5" fill="var(--muted)"/></g>' +
@@ -790,7 +791,13 @@
       '<button class="btn primary wide" data-act="transcribe">' + icon("check") + "Trascrivi e salva</button>" +
       '<div class="work" id="work" hidden>' + LADLE + '<p id="work-msg"></p><small id="work-sub"></small><button class="btn" data-act="stop">' + icon("stop") + "Ferma</button></div>" +
       '<p class="hint">Preferisci scriverla tu? <a class="link" href="#nuova">Scrivi a mano</a></p></div></div>';
-    imp.files = [];
+    const textBox = $("#imp-text");
+    const authorBox = $("#imp-author");
+    textBox.value = imp.text;
+    authorBox.value = imp.author;
+    textBox.addEventListener("input", () => (imp.text = textBox.value));
+    authorBox.addEventListener("input", () => (imp.author = authorBox.value));
+    renderThumbs();
     const input = $("#imp-files");
     if (input)
       input.addEventListener("change", (e) => {
@@ -895,9 +902,10 @@
     }
     if (code === "images_unavailable") {
       state.can.images = null;
-      const text = $("#imp-text").value;
+      for (const x of imp.files) URL.revokeObjectURL(x.url);
+      imp.files = [];
+      imp.text = $("#imp-text").value;
       mountImport();
-      $("#imp-text").value = text;
       return impErr("Gli screenshot non si possono inviare da qui: incolla il testo.");
     }
     if (code === "no_key") return impErr("Per trascrivere serve la chiave di Gemini: incollala nelle Impostazioni.", true);
@@ -956,6 +964,8 @@
       }
       for (const x of imp.files) URL.revokeObjectURL(x.url);
       imp.files = [];
+      imp.text = "";
+      imp.author = "";
       go("r-" + id);
       toast("Ricetta salvata. Se qualcosa non torna, tocca Modifica.");
     } catch (e) {
