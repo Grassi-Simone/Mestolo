@@ -2,3 +2,5 @@
 node_modules/
 .worktrees/
 .superpowers/
+dist/
+test/shots/

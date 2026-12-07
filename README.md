@@ -1,8 +1,14 @@
 # Mestolo
 
-App personale di ricette per Android, in preparazione.
+App personale di ricette per Android: un'app web installabile da Chrome, con i dati sul telefono e le trascrizioni fatte da Gemini.
 
-Per ora qui ci sono due cose:
+- `src/`: l'app (`app.js`, `logic.js`, stili e corpo della pagina) e, in `src/runtime/`, l'ambiente locale che conserva i dati sul telefono e parla con Gemini.
+- `public/`: file copiati così come sono nella pubblicazione.
+- `build.mjs`: produce `dist/`, cioè quello che va online.
+- `test/`: `npm test` per la logica; `python3 test/ui_check.py` per l'interfaccia, dopo `node build.mjs`.
+- `ponte/`: un piccolo programma su Cloudflare che legge, su richiesta dell'app, la pagina di una ricetta, perché il telefono non può scaricare da solo le pagine di altri siti. Le prove si lanciano con `npm --prefix ponte test`.
+- `docs/superpowers/plans/`: i piani di lavoro.
 
-- la **pagina di prova della fase 0** (i file in questa cartella): serve a verificare sul telefono la condivisione dalle altre app e le trascrizioni con Gemini. La chiave di Gemini si incolla nella pagina e resta solo sul telefono: non va mai scritta in questo repository.
-- il **ponte** (cartella `ponte`): un piccolo programma che gira su Cloudflare e legge, su richiesta dell'app, la pagina di una ricetta, perché il telefono non può scaricare da solo le pagine di altri siti. Restituisce la ricetta che il sito pubblica per i motori di ricerca (schema.org) o, se manca, la pagina stessa. Risponde solo all'app. Le prove si lanciano con `node --test ponte/test/ponte.test.mjs`.
+La pubblicazione su GitHub Pages parte da `.github/workflows/pubblica.yml` solo dal ramo `main` e solo se tutti i test passano.
+
+La chiave di Gemini si incolla nelle Impostazioni dell'app e resta solo sul telefono: non va mai scritta in questo repository.

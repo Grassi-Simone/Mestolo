@@ -1,0 +1,1456 @@
+{
+  const L = window.MestoloLogic;
+  const $ = (s, el) => (el || document).querySelector(s);
+  const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+  const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ESC[c]);
+  const icon = (id, cls) => '<svg class="ic ' + (cls || "") + '" aria-hidden="true"><use href="#i-' + id + '"/></svg>';
+  const fmtInt = (n) => new Intl.NumberFormat("it-IT").format(Math.round(n));
+  const mins = (m) => (m >= 60 ? Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : "") : m + " min");
+  const view = $("#view");
+
+  const SLUG = { Colazione: "colazione", Antipasto: "antipasto", Primo: "primo", Secondo: "secondo", Contorno: "contorno", "Piatto unico": "unico", Dolce: "dolce", Spuntino: "spuntino", Bevanda: "bevanda", Altro: "altro" };
+  const slug = (c) => SLUG[c] || "altro";
+
+  // ---------- plate drawings, one per course ----------
+  const SH = '<ellipse cx="85" cy="66" rx="50" ry="46" fill="#000" opacity=".1"/>';
+  const PLATE = '<circle cx="80" cy="60" r="48" fill="#fffdf9"/><circle cx="80" cy="60" r="36" fill="#f3ece4"/>';
+  const ART = {
+    primo: SH + '<circle cx="80" cy="60" r="48" fill="#fffdf9"/><circle cx="80" cy="60" r="38" fill="#f6efe6"/><g fill="none" stroke="#efbe48" stroke-width="4.5" stroke-linecap="round"><path d="M58 62c0-14 12-24 24-22s20 12 18 24-14 18-24 16-16-10-14-20 10-14 18-12 12 8 10 14-8 8-12 6"/><path d="M62 75c8 6 22 6 30-2"/><path d="M60 49c6-8 18-10 28-6"/></g><circle cx="83" cy="60" r="9" fill="#cf3227"/><circle cx="80" cy="57" r="3" fill="#ef6a5e"/><path d="M90 50c6-6 14-4 15 2-6 3-12 2-15-2z" fill="#2b7448"/>',
+    secondo: SH + PLATE + '<path d="M58 52c4-12 26-14 36-6s8 22-4 28-30 4-34-6 0-10 2-16z" fill="#8c4a2f"/><path d="M64 54c4-7 18-8 25-3" stroke="#b86a45" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="102" cy="74" r="8" fill="#e8b84a"/><circle cx="94" cy="85" r="6" fill="#f0c860"/><path d="M98 42c4-5 10-5 12 0-4 3-9 3-12 0z" fill="#2b7448"/>',
+    contorno: SH + '<circle cx="80" cy="60" r="48" fill="#fffdf9"/><circle cx="80" cy="60" r="40" fill="#eaf3e4"/><g fill="#4f9a4a"><ellipse cx="68" cy="52" rx="16" ry="9" transform="rotate(-30 68 52)"/><ellipse cx="92" cy="50" rx="15" ry="8" transform="rotate(25 92 50)"/><ellipse cx="78" cy="72" rx="17" ry="9" transform="rotate(10 78 72)"/></g><g fill="#7cc16a"><ellipse cx="86" cy="64" rx="12" ry="6" transform="rotate(-40 86 64)"/><ellipse cx="64" cy="66" rx="11" ry="6" transform="rotate(35 64 66)"/></g><circle cx="96" cy="72" r="6" fill="#e0483d"/><circle cx="70" cy="44" r="5" fill="#e0483d"/>',
+    antipasto: '<rect x="30" y="36" width="100" height="56" rx="12" fill="#000" opacity=".1" transform="rotate(-6 84 66)"/><g transform="rotate(-6 80 60)"><rect x="26" y="32" width="100" height="56" rx="12" fill="#c98d54"/><circle cx="133" cy="60" r="7" fill="#c98d54"/><circle cx="133" cy="60" r="3" fill="#8a5a2e"/><path d="M40 46l22 4-16 18z" fill="#f4d06f"/><path d="M58 66l22-2-8 18z" fill="#f7dc8a"/><circle cx="96" cy="48" r="9" fill="#b8322a"/><circle cx="94" cy="46" r="2" fill="#f3b7a8"/><circle cx="108" cy="68" r="9" fill="#b8322a"/><circle cx="106" cy="66" r="2" fill="#f3b7a8"/><circle cx="88" cy="74" r="4" fill="#4d5b2a"/><circle cx="78" cy="46" r="4" fill="#4d5b2a"/><circle cx="114" cy="50" r="3.5" fill="#4d5b2a"/></g>',
+    unico: '<ellipse cx="84" cy="66" rx="46" ry="44" fill="#000" opacity=".1"/><rect x="118" y="55" width="34" height="10" rx="5" fill="#2f2a28"/><circle cx="80" cy="60" r="46" fill="#3a3432"/><circle cx="80" cy="60" r="39" fill="#f0cf72"/><g fill="#5aa04f"><circle cx="66" cy="50" r="3.5"/><circle cx="90" cy="71" r="3.5"/><circle cx="73" cy="75" r="3"/><circle cx="97" cy="48" r="3"/></g><g fill="#e4583e"><path d="M60 64c4-6 12-4 12 2-4 2-8 2-12-2z"/><path d="M86 52c4-6 12-4 12 2-4 2-8 2-12-2z"/></g>',
+    dolce: SH + PLATE + '<path d="M56 74l40-34 12 30z" fill="#e7b569"/><path d="M61 70l33-28 3 7-30 25z" fill="#fff3df"/><path d="M96 40l12 30-6 3-11-28z" fill="#f6e2c2"/><circle cx="98" cy="38" r="6" fill="#cf3227"/>',
+    colazione: '<ellipse cx="66" cy="64" rx="34" ry="32" fill="#000" opacity=".1"/><circle cx="62" cy="58" r="32" fill="#fffdf9"/><circle cx="62" cy="58" r="21" fill="#fff"/><circle cx="62" cy="58" r="17" fill="#7a4a2c"/><circle cx="58" cy="54" r="6" fill="#a8714a" opacity=".7"/><path d="M83 52h7a6 6 0 0 1 0 12h-7" fill="none" stroke="#fffdf9" stroke-width="5"/><path d="M98 88c-6-14 4-30 20-32 4 10-2 24-12 30z" fill="#e3a447"/><path d="M104 82c-1-8 4-16 12-20" stroke="#c07f28" stroke-width="2" fill="none"/>',
+    spuntino: '<ellipse cx="84" cy="72" rx="34" ry="28" fill="#000" opacity=".1"/><path d="M80 44c-10-6-30-4-32 16s14 34 24 32c4-1 6-3 8-3s4 2 8 3c10 2 26-12 24-32s-22-22-32-16z" fill="#cf3227"/><path d="M62 54c-4 6-4 14 0 18" stroke="#ef7a6e" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M80 44c0-6 2-10 6-12" stroke="#6b4a2e" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M86 38c6-8 16-8 20-2-6 6-14 6-20 2z" fill="#2b7448"/>',
+    bevanda: '<ellipse cx="82" cy="98" rx="26" ry="6" fill="#000" opacity=".12"/><path d="M58 24h44l-6 72H64z" fill="#ffffff" opacity=".6"/><path d="M61 44h38l-4.5 52H65.5z" fill="#f2a03c"/><path d="M92 14l-14 70" stroke="#cf3227" stroke-width="4" stroke-linecap="round"/><circle cx="100" cy="30" r="11" fill="#f5d547"/><circle cx="100" cy="30" r="7" fill="#fbe98a"/>',
+    altro: '<ellipse cx="82" cy="88" rx="52" ry="8" fill="#000" opacity=".1"/><rect x="26" y="78" width="108" height="8" rx="4" fill="#fffdf9"/><path d="M34 78a46 44 0 0 1 92 0z" fill="#d9d3cd"/><path d="M44 74a36 34 0 0 1 30-32" stroke="#f3efeb" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="80" cy="30" r="6" fill="#bfb8b1"/>',
+  };
+  const artSvg = (course) => '<svg viewBox="0 0 160 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + ART[slug(course)] + "</svg>";
+  const picHTML = (r, cls) =>
+    '<div class="art c-' + slug(r.course) + " " + (cls || "") + '">' + artSvg(r.course) +
+    (r.photoId ? '<img data-photo src="/_blob/' + esc(r.photoId) + '" alt="">' : "") + "</div>";
+  function wirePhotos(root) {
+    for (const img of $$("img[data-photo]", root)) img.addEventListener("error", () => img.remove(), { once: true });
+  }
+
+  // ---------- state ----------
+  const state = {
+    route: "ricette", param: "", mode: "loading",
+    recipes: new Map(), loaded: false, slow: false,
+    week: L.mondayOf(new Date()), day: L.dateKey(new Date()),
+    plan: [], grocery: { checked: {}, extras: [] },
+    query: "", course: "", favOnly: false, servings: {}, group: "reparto",
+    can: { write: true, ai: false, images: null, photos: false },
+  };
+  let db = null, sample = null, assets = null, user = null;
+  const rec = (id) => state.recipes.get(id);
+  const sortedRecipes = () => Array.from(state.recipes.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+  function sane(id, x) {
+    const r = Object.assign({}, x, { id: id });
+    r.title = typeof r.title === "string" && r.title ? r.title : "Ricetta senza titolo";
+    r.ingredients = Array.isArray(r.ingredients) ? r.ingredients.filter((i) => i && typeof i.name === "string") : [];
+    r.steps = Array.isArray(r.steps) ? r.steps.filter((s) => typeof s === "string") : [];
+    r.servings = r.servings > 0 ? r.servings : 2;
+    if (!L.COURSES.includes(r.course)) r.course = "Altro";
+    if (r.nutrition && typeof r.nutrition !== "object") r.nutrition = null;
+    return r;
+  }
+
+  // ---------- writes: one at a time per document ----------
+  const queues = new Map();
+  function writeDoc(path, data) {
+    let q = queues.get(path);
+    if (!q) queues.set(path, (q = { busy: false, next: null, waiters: [] }));
+    q.next = data;
+    return new Promise((resolve) => {
+      q.waiters.push(resolve);
+      if (!q.busy) pump(path, q);
+    });
+  }
+  async function pump(path, q) {
+    q.busy = true;
+    while (q.next) {
+      const data = q.next;
+      const waiters = q.waiters;
+      q.next = null;
+      q.waiters = [];
+      let ok = true;
+      try {
+        await db.doc(path).set(data);
+      } catch (e) {
+        ok = false;
+        writeFailed(e);
+      }
+      for (const w of waiters) w(ok);
+    }
+    q.busy = false;
+  }
+  const isWriting = (path) => {
+    const q = queues.get(path);
+    return !!(q && (q.busy || q.next));
+  };
+  function writeFailed(e) {
+    const code = e && e.code;
+    if (code === "invalid_argument") {
+      setReadOnly();
+      toast("Non hai il permesso di modificare queste ricette.");
+    } else if (code === "quota_exceeded") toast("Spazio esaurito: elimina qualche ricetta o foto e riprova.");
+    else if (code === "revoked") toast("L'accesso ai dati è stato revocato.");
+    else toast("Salvataggio non riuscito. Controlla la connessione e riprova.");
+  }
+
+  // ---------- toast and sheet ----------
+  let toastTimer = 0;
+  function toast(msg) {
+    const t = $("#toast");
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (t.hidden = true), 4500);
+  }
+  let sheetDone = null;
+  function openSheet(html, onMount) {
+    const s = $("#sheet");
+    const panel = $(".panel", s);
+    panel.innerHTML = html;
+    s.hidden = false;
+    document.body.classList.add("noscroll");
+    if (onMount) onMount(panel);
+  }
+  function closeSheet(result) {
+    const s = $("#sheet");
+    if (s.hidden) return;
+    s.hidden = true;
+    $(".panel", s).innerHTML = "";
+    pickerRedraw = null;
+    document.body.classList.remove("noscroll");
+    const done = sheetDone;
+    sheetDone = null;
+    if (done) done(result === true);
+  }
+  function confirmSheet(text, okLabel) {
+    return new Promise((resolve) => {
+      openSheet(
+        '<p class="sheet-q">' + esc(text) + '</p><div class="sheet-actions"><button class="btn" data-act="close-sheet">Annulla</button>' +
+          '<button class="btn danger-fill" data-act="confirm-ok">' + esc(okLabel) + "</button></div>"
+      );
+      sheetDone = resolve;
+    });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeSheet();
+  });
+
+  // ---------- routing ----------
+  function parseHash() {
+    const h = decodeURIComponent(location.hash.slice(1));
+    let m;
+    if ((m = h.match(/^r-([a-z0-9]+)$/i))) return ["ricetta", m[1]];
+    if ((m = h.match(/^modifica-([a-z0-9]+)$/i))) return ["modifica", m[1]];
+    if (h === "nuova") return ["modifica", ""];
+    if ((m = h.match(/^autore-([a-z0-9-]+)$/i))) return ["autore", m[1].toLowerCase()];
+    if (["ricette", "autori", "importa", "piano", "spesa"].includes(h)) return [h, ""];
+    return ["ricette", ""];
+  }
+  function go(h) {
+    if (location.hash === "#" + h) onRoute();
+    else location.hash = h;
+  }
+  function onRoute() {
+    const [r, p] = parseHash();
+    closeSheet();
+    state.route = r;
+    state.param = p;
+    const tab = r === "ricetta" || r === "modifica" ? "ricette" : r === "autore" ? "autori" : r;
+    document.body.dataset.sec = tab;
+    for (const a of $$("#tabs a")) a.classList.toggle("on", a.dataset.tab === tab);
+    mount();
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener("hashchange", onRoute);
+
+  function mount() {
+    if (state.mode === "noruntime" || state.mode === "signedout") return (view.innerHTML = noticeHTML());
+    const r = state.route;
+    if ((r === "modifica" || r === "importa") && !state.can.write) return go(r === "modifica" && state.param ? "r-" + state.param : "ricette");
+    if (r === "ricette") mountList();
+    else if (r === "ricetta") renderDetail();
+    else if (r === "modifica") mountEditor();
+    else if (r === "importa") mountImport();
+    else if (r === "piano") mountPlan();
+    else if (r === "spesa") mountGrocery();
+    else if (r === "autori") mountAuthors();
+    else if (r === "autore") renderAuthor();
+  }
+  function update() {
+    const r = state.route;
+    if (r === "ricette") renderGrid();
+    else if (r === "ricetta") renderDetail();
+    else if (r === "modifica" && !editor.mounted) mountEditor();
+    else if (r === "piano") renderPlan();
+    else if (r === "spesa") renderGrocery();
+    else if (r === "autori") renderAuthors();
+    else if (r === "autore") renderAuthor();
+  }
+
+  function noticeHTML() {
+    const out = state.mode === "signedout";
+    return (
+      '<div class="notice"><div class="art c-altro notice-art">' + artSvg("Altro") + "</div><h1>Mestolo</h1><p>" +
+      (out ? "Accedi a Claude con il tuo account per vedere e salvare le tue ricette." : "Apri Mestolo dentro Claude: ricette, piano e trascrizione funzionano solo lì.") +
+      "</p></div>"
+    );
+  }
+
+  function setReadOnly() {
+    if (!state.can.write) return;
+    state.can.write = false;
+    state.can.ai = false;
+    state.can.photos = false;
+    document.body.classList.add("ro");
+    if (state.route === "importa" || state.route === "modifica") mount();
+    else update();
+  }
+
+  // ---------- recipe list ----------
+  function mountList() {
+    view.innerHTML =
+      '<header class="band"><div class="wrap"><div class="band-row"><h1 class="brand">Ricettario</h1><p class="count" id="count"></p></div>' +
+      '<label class="search">' + icon("search") +
+      '<input id="search" type="search" aria-label="Cerca ricette" placeholder="Cerca ricette, ingredienti, autori" autocomplete="off" enterkeyhint="search" value="' + esc(state.query) + '"></label>' +
+      (state.can.write ? "" : '<p class="ro-note">Sola lettura: puoi consultare le ricette ma non modificarle.</p>') +
+      '</div></header><div class="wrap"><div class="chips" id="chips"></div><section class="grid" id="grid"></section></div>';
+    $("#search").addEventListener("input", (e) => {
+      state.query = e.target.value;
+      renderGrid();
+    });
+    renderGrid();
+  }
+
+  function renderGrid() {
+    const grid = $("#grid");
+    if (!grid) return;
+    const all = sortedRecipes();
+    $("#count").textContent = state.loaded ? (all.length === 1 ? "1 ricetta" : all.length + " ricette") : "";
+    const present = L.COURSES.filter((c) => all.some((r) => r.course === c));
+    if (state.course && !present.includes(state.course)) state.course = "";
+    if (state.favOnly && !all.some((r) => r.favorite)) state.favOnly = false;
+    const counts = L.countCourses(all);
+    const favs = all.filter((r) => r.favorite).length;
+    const cnt = (n) => '<span class="cnt">' + n + "</span>";
+    $("#chips").innerHTML = all.length
+      ? '<button class="chip' + (!state.course && !state.favOnly ? " on" : "") + '" data-act="chip" data-course="">Tutte' + cnt(all.length) + "</button>" +
+        (favs ? '<button class="chip' + (state.favOnly ? " on" : "") + '" data-act="fav-chip">' + icon("heart", "sm") + "Preferite" + cnt(favs) + "</button>" : "") +
+        present.map((c) => '<button class="chip' + (state.course === c ? " on" : "") + '" data-act="chip" data-course="' + esc(c) + '">' + esc(c) + cnt(counts[c]) + "</button>").join("")
+      : "";
+    if (!state.loaded) {
+      grid.innerHTML = state.slow
+        ? '<p class="slow">Non riesco a raggiungere le tue ricette. Appena la connessione torna, la pagina si aggiorna da sola.</p>'
+        : '<div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>';
+      return;
+    }
+    if (!all.length) {
+      grid.innerHTML = emptyHTML();
+      return;
+    }
+    const list = all.filter((r) => (!state.course || r.course === state.course) && (!state.favOnly || r.favorite) && L.matchesSearch(r, state.query));
+    grid.innerHTML = list.length
+      ? list.map(cardHTML).join("")
+      : '<p class="none">Nessuna ricetta trovata' + (state.query.trim() ? " per “" + esc(state.query.trim()) + "”" : "") + ".</p>";
+    wirePhotos(grid);
+  }
+
+  // Preparation (knife), cooking (pot) and calories (flame) always use their own symbol.
+  function timesHTML(r, withKcal) {
+    const kcal = r.nutrition && r.nutrition.kcal;
+    return (
+      (r.prepMin ? '<span class="t-prep" title="Preparazione">' + icon("knife", "sm") + '<span class="sr">Preparazione </span>' + mins(r.prepMin) + "</span>" : "") +
+      (r.cookMin ? '<span class="t-cook" title="Cottura">' + icon("pot", "sm") + '<span class="sr">Cottura </span>' + mins(r.cookMin) + "</span>" : "") +
+      (withKcal && kcal ? '<span class="t-kcal" title="Calorie per porzione">' + icon("flame", "sm") + fmtInt(kcal) + " kcal</span>" : "")
+    );
+  }
+
+  // Four equal quadrants (2x2, filled column by column): preparation over cooking on the left, ingredients over calories on the right.
+  function statsHTML(r) {
+    const kcal = r.nutrition && r.nutrition.kcal;
+    const n = L.ingredientCount(r.ingredients);
+    const cell = (cls, ic, value, label, full) =>
+      '<span class="st ' + cls + (value === "–" ? " st-off" : "") + '" title="' + esc(full) + '">' + icon(ic, "sm") +
+      '<b aria-hidden="true">' + esc(value) + '</b><small aria-hidden="true">' + label + '</small><span class="sr">' + esc(full) + "</span></span>";
+    return (
+      '<div class="stats">' +
+      cell("t-prep", "knife", L.shortTime(r.prepMin), "prep.", "Preparazione: " + (r.prepMin ? mins(r.prepMin) : "non indicata")) +
+      cell("t-cook", "pot", L.shortTime(r.cookMin), "cott.", "Cottura: " + (r.cookMin ? mins(r.cookMin) : "non indicata")) +
+      cell("t-ingr", "list", n ? String(n) : "–", "ingr.", n === 1 ? "1 ingrediente" : n + " ingredienti") +
+      cell("t-kcal", "flame", kcal ? fmtInt(kcal) : "–", "kcal", kcal ? "Calorie per porzione: " + fmtInt(kcal) + " kcal" : "Calorie non indicate") +
+      "</div>"
+    );
+  }
+
+  function cardHTML(r) {
+    return (
+      '<a class="card" href="#r-' + esc(r.id) + '">' + picHTML(r) +
+      '<div class="card-b"><h3>' + esc(r.title) + "</h3>" + statsHTML(r) +
+      "</div>" + (r.favorite ? '<span class="fav-dot" aria-label="Preferita">' + icon("heart", "sm fill") + "</span>" : "") + "</a>"
+    );
+  }
+
+  function emptyHTML() {
+    const cta = !state.can.write
+      ? ""
+      : state.can.ai
+        ? '<a class="btn primary" href="#importa">' + icon("plus") + "Importa una ricetta</a>"
+        : '<a class="btn primary" href="#nuova">' + icon("edit") + "Scrivi una ricetta</a>";
+    return (
+      '<div class="empty"><div class="art c-altro">' + artSvg("Altro") + "</div><h2>Il ricettario è vuoto</h2>" +
+      "<p>Incolla il testo di una ricetta o carica uno screenshot: Claude la trascrive e la salva qui.</p>" + cta + "</div>"
+    );
+  }
+
+  // ---------- recipe detail ----------
+  function missingHTML() {
+    return '<div class="notice"><h1>Ricetta non trovata</h1><p>Forse è stata eliminata.</p><a class="btn" href="#ricette">Torna alle ricette</a></div>';
+  }
+
+  function renderDetail() {
+    const r = rec(state.param);
+    if (!r) {
+      view.innerHTML = state.loaded ? missingHTML() : '<div class="wrap"><div class="skel skel-d"></div></div>';
+      return;
+    }
+    const serv = state.servings[r.id] || r.servings;
+    const w = state.can.write;
+    const facts = [];
+    if (r.prepMin) facts.push('<li class="t-prep">' + icon("knife", "sm") + "Preparazione " + mins(r.prepMin) + "</li>");
+    if (r.cookMin) facts.push('<li class="t-cook">' + icon("pot", "sm") + "Cottura " + mins(r.cookMin) + "</li>");
+    facts.push("<li>" + icon("users", "sm") + (r.servings === 1 ? "1 porzione" : r.servings + " porzioni") + "</li>");
+    const n = r.nutrition;
+    let nutri = "";
+    if (n && (n.kcal || n.protein || n.carbs || n.fat)) {
+      const parts = [["Proteine", n.protein, 4], ["Carboidrati", n.carbs, 4], ["Grassi", n.fat, 9]];
+      const tot = parts.reduce((s, p) => s + (p[1] || 0) * p[2], 0) || 1;
+      nutri =
+        '<section class="sec nutri"><h2>Per porzione <small>stima di Claude</small></h2>' +
+        (n.kcal ? '<p class="kcal">' + fmtInt(n.kcal) + "<span>kcal</span></p>" : "") +
+        parts
+          .filter((p) => p[1] != null)
+          .map((p) => '<div class="macro"><span>' + p[0] + '</span><span class="bar"><i data-w="' + Math.round(((p[1] * p[2]) / tot) * 100) + '"></i></span><b>' + fmtInt(p[1]) + " g</b></div>")
+          .join("") +
+        "</section>";
+    }
+    const made = new Date(r.createdAt || Date.now());
+    const how = { testo: "Trascritta da testo", screenshot: "Trascritta da screenshot", "testo+screenshot": "Trascritta da testo e screenshot" }[r.source] || "Scritta a mano";
+    view.innerHTML =
+      '<article class="detail"><div class="hero-wrap">' + picHTML(r, "hero") +
+      '<div class="hero-bar"><button class="icon-btn" data-act="back" aria-label="Torna alle ricette">' + icon("back") + "</button>" +
+      (w ? '<button class="icon-btn' + (r.favorite ? " fav-on" : "") + '" data-act="fav" aria-pressed="' + (r.favorite ? "true" : "false") + '" aria-label="Preferita">' + icon("heart", r.favorite ? "fill" : "") + "</button>" : "") +
+      '</div></div><div class="wrap d-body"><header><p class="course-tag">' + esc(r.course) + '</p><h1 class="r-title">' + esc(r.title) + "</h1>" +
+      (r.author ? '<p class="by">di <a href="#autore-' + esc(L.authorKey(r.author)) + '">' + esc(r.author) + "</a></p>" : "") + '<ul class="facts">' +
+      facts.join("") + "</ul></header>" +
+      (w ? '<div class="actions"><button class="btn primary" data-act="edit">' + icon("edit") + 'Modifica</button><button class="btn plan" data-act="add-plan">' + icon("cal") + "Aggiungi al piano</button></div>" : "") +
+      '<section class="sec"><div class="sec-h"><h2>Ingredienti</h2><div class="stepper" role="group" aria-label="Porzioni">' +
+      '<button data-act="serv-minus" aria-label="Meno porzioni">' + icon("minus") + "</button><output>" + (serv === 1 ? "1 porzione" : serv + " porzioni") +
+      '</output><button data-act="serv-plus" aria-label="Più porzioni">' + icon("plus") + "</button></div></div>" +
+      (r.ingredients.length
+        ? L.groupIngredients(r.ingredients)
+            .map(
+              (g) =>
+                '<div class="ing-group">' + (g.name ? '<h3 class="ing-group-t">' + esc(g.name) + "</h3>" : "") + '<ul class="ings">' +
+                g.items
+                  .map((i) => '<li class="ing-row"><span class="q">' + esc(L.formatQty(L.scaleQty(i.qty, r.servings, serv), i.unit)) + '</span><span class="n">' + esc(i.name) + (i.note ? "<small>" + esc(i.note) + "</small>" : "") + "</span></li>")
+                  .join("") +
+                "</ul></div>"
+            )
+            .join("")
+        : '<p class="hint">Nessun ingrediente.</p>') +
+      "</section>" +
+      (r.steps.length ? '<section class="sec"><h2 class="sec-t">Preparazione</h2><ol class="steps">' + r.steps.map((s, i) => '<li><span class="num">' + (i + 1) + "</span><p>" + esc(s) + "</p></li>").join("") + "</ol></section>" : "") +
+      nutri +
+      (r.notes ? '<section class="sec"><h2 class="sec-t">Note</h2><p class="notes">' + esc(r.notes) + "</p></section>" : "") +
+      '<p class="source">' + how + " il " + made.getDate() + " " + L.MONTHS[made.getMonth()] + " " + made.getFullYear() + ".</p></div></article>";
+    for (const bar of $$(".bar i[data-w]", view)) bar.style.width = bar.dataset.w + "%";
+    wirePhotos(view);
+  }
+
+  function setServings(delta) {
+    const r = rec(state.param);
+    if (!r) return;
+    const cur = state.servings[r.id] || r.servings;
+    state.servings[r.id] = Math.min(50, Math.max(1, cur + delta));
+    renderDetail();
+  }
+
+  async function toggleFav() {
+    const r = rec(state.param);
+    if (!r || !state.can.write) return;
+    const next = Object.assign({}, r, { favorite: !r.favorite });
+    delete next.id;
+    state.recipes.set(r.id, Object.assign({}, next, { id: r.id }));
+    renderDetail();
+    const ok = await writeDoc("ricette/" + r.id, next);
+    if (!ok) {
+      state.recipes.set(r.id, r);
+      update();
+    }
+  }
+
+  // ---------- editor ----------
+  const editor = { mounted: false, id: "", photoId: null, photoUrl: "", origPhotoId: null, uploaded: [] };
+  const qtyInput = (q) => (q == null ? "" : String(Math.round(q * 1000) / 1000).replace(".", ","));
+  const opts = (list, sel) => list.map((x) => '<option value="' + esc(x) + '"' + (x === sel ? " selected" : "") + ">" + esc(x) + "</option>").join("");
+
+  function ingRowHTML(i) {
+    return (
+      '<div class="ed-ing"><div class="ed-line">' +
+      '<input class="ed-qty" inputmode="decimal" aria-label="Quantità" placeholder="q.tà" value="' + esc(qtyInput(i.qty)) + '">' +
+      '<input class="ed-unit" list="units" aria-label="Unità" placeholder="unità" autocapitalize="off" value="' + esc(i.unit) + '">' +
+      '<input class="ed-name" aria-label="Ingrediente" placeholder="ingrediente" value="' + esc(i.name) + '">' +
+      '<button type="button" class="icon-btn sm" data-act="ing-del" aria-label="Togli ingrediente">' + icon("x") + "</button></div>" +
+      '<div class="ed-line sub"><select class="ed-aisle" aria-label="Reparto">' + opts(L.AISLES, i.aisle || "Altro") + "</select>" +
+      '<input class="ed-note" aria-label="Nota" placeholder="nota" value="' + esc(i.note) + '"></div></div>'
+    );
+  }
+  const emptyIng = () => ({ qty: null, unit: "", name: "", note: "", aisle: "Altro" });
+  function groupBlockHTML(g) {
+    const items = g.items && g.items.length ? g.items : [emptyIng()];
+    return (
+      '<div class="ed-group"><div class="ed-group-h"><input class="ed-group-name" aria-label="Nome della preparazione" placeholder="Preparazione (facoltativa), es. Per la salsa" value="' + esc(g.name) + '">' +
+      '<button type="button" class="icon-btn sm" data-act="group-del" aria-label="Togli questa preparazione">' + icon("trash") + "</button></div>" +
+      '<div class="ed-list ed-ings">' + items.map(ingRowHTML).join("") + "</div>" +
+      '<button type="button" class="btn add-row" data-act="ing-add">' + icon("plus") + "Aggiungi ingrediente</button></div>"
+    );
+  }
+  function stepRowHTML(s) {
+    return '<div class="ed-step"><span class="num"></span><textarea class="ed-step-t" rows="2" aria-label="Passaggio">' + esc(s) + '</textarea><button type="button" class="icon-btn sm" data-act="step-del" aria-label="Togli passaggio">' + icon("x") + "</button></div>";
+  }
+  function renumberSteps() {
+    $$(".ed-step .num").forEach((n, i) => (n.textContent = i + 1));
+  }
+
+  function mountEditor() {
+    const id = state.param;
+    const r = id ? rec(id) : null;
+    if (id && !r) {
+      editor.mounted = false;
+      view.innerHTML = state.loaded ? missingHTML() : '<div class="wrap"><div class="skel skel-d"></div></div>';
+      return;
+    }
+    Object.assign(editor, { mounted: true, id: id, photoId: r ? r.photoId : null, photoUrl: "", origPhotoId: r ? r.photoId : null, uploaded: [] });
+    const x = r || { title: "", course: "Altro", servings: 2, prepMin: null, cookMin: null, ingredients: [], steps: [], nutrition: null, notes: "" };
+    const n = x.nutrition || {};
+    const num = (v) => (v == null ? "" : esc(v));
+    view.innerHTML =
+      '<form class="wrap editor" id="editor" novalidate><header class="ed-top"><button type="button" class="icon-btn" data-act="cancel" aria-label="Annulla">' + icon("x") +
+      "</button><h1>" + (r ? "Modifica ricetta" : "Nuova ricetta") + "</h1></header>" +
+      '<div class="ed-photo" id="ed-photo"></div>' +
+      '<label class="field"><span>Titolo</span><input id="ed-title" value="' + esc(x.title) + '" placeholder="Es. Pasta e ceci" autocomplete="off"></label>' +
+      '<label class="field"><span>Autore</span><input id="ed-author" list="authors-dl" value="' + esc(x.author || "") + '" placeholder="Chi ha creato la ricetta" autocomplete="off"></label>' + authorsDatalist() +
+      '<div class="row3"><label class="field"><span>Portata</span><select id="ed-course">' + opts(L.COURSES, x.course) + "</select></label>" +
+      '<label class="field"><span>Porzioni</span><input id="ed-serv" inputmode="numeric" value="' + num(x.servings) + '"></label></div>' +
+      '<div class="row2"><label class="field"><span>Preparazione (min)</span><input id="ed-prep" inputmode="numeric" value="' + num(x.prepMin) + '"></label>' +
+      '<label class="field"><span>Cottura (min)</span><input id="ed-cook" inputmode="numeric" value="' + num(x.cookMin) + '"></label></div>' +
+      '<h2>Ingredienti</h2><div class="ed-groups" id="ed-groups"></div><button type="button" class="btn add-row" data-act="group-add">' + icon("plus") + "Aggiungi preparazione</button>" +
+      '<h2>Preparazione</h2><div class="ed-list" id="ed-steps"></div><button type="button" class="btn add-row" data-act="step-add">' + icon("plus") + "Aggiungi passaggio</button>" +
+      '<h2>Valori per porzione</h2><div class="nut-grid">' +
+      '<label class="field"><span>kcal</span><input id="ed-kcal" inputmode="numeric" value="' + num(n.kcal) + '"></label>' +
+      '<label class="field"><span>Proteine g</span><input id="ed-pro" inputmode="numeric" value="' + num(n.protein) + '"></label>' +
+      '<label class="field"><span>Carboidrati g</span><input id="ed-carb" inputmode="numeric" value="' + num(n.carbs) + '"></label>' +
+      '<label class="field"><span>Grassi g</span><input id="ed-fat" inputmode="numeric" value="' + num(n.fat) + '"></label></div>' +
+      '<label class="field"><span>Note</span><textarea id="ed-notes" rows="3">' + esc(x.notes) + "</textarea></label>" +
+      (r ? '<button type="button" class="btn danger ed-del" data-act="delete">' + icon("trash") + "Elimina ricetta</button>" : "") +
+      '<div class="ed-bar"><button type="button" class="btn" data-act="cancel">Annulla</button><button type="button" class="btn primary" data-act="save">' + icon("check") + "Salva</button></div></form>";
+    const groups = L.groupIngredients(x.ingredients);
+    $("#ed-groups").innerHTML = (groups.length ? groups : [{ name: "", items: [] }]).map(groupBlockHTML).join("");
+    $("#ed-steps").innerHTML = (x.steps.length ? x.steps : [""]).map(stepRowHTML).join("");
+    renumberSteps();
+    renderEditorPhoto();
+    $("#editor").addEventListener("submit", (e) => e.preventDefault());
+  }
+
+  function renderEditorPhoto() {
+    const box = $("#ed-photo");
+    if (!box) return;
+    if (!state.can.photos) {
+      box.hidden = true;
+      return;
+    }
+    const course = ($("#ed-course") || {}).value || "Altro";
+    const src = editor.photoId ? editor.photoUrl || "/_blob/" + editor.photoId : "";
+    box.innerHTML =
+      '<div class="art c-' + slug(course) + '">' + artSvg(course) + (src ? '<img data-photo src="' + esc(src) + '" alt="">' : "") + "</div>" +
+      '<div class="ed-photo-btns"><label class="btn">' + icon("image") + (editor.photoId ? "Cambia foto" : "Aggiungi foto") +
+      '<input type="file" id="ed-photo-file" accept="image/*" class="sr"></label>' +
+      (editor.photoId ? '<button type="button" class="btn danger" data-act="photo-remove">Togli foto</button>' : "") + "</div>";
+    wirePhotos(box);
+    $("#ed-photo-file").addEventListener("change", (e) => onPhotoPicked(e.target.files && e.target.files[0]));
+  }
+
+  function loadImg(file) {
+    return new Promise((resolve, reject) => {
+      const u = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => {
+        URL.revokeObjectURL(u);
+        reject(new Error("image"));
+      };
+      img.src = u;
+    });
+  }
+  function canvasBlob(c, q) {
+    return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error("blob"))), "image/jpeg", q));
+  }
+  async function toJpeg(file, max, q) {
+    const img = await loadImg(file);
+    const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.naturalWidth * s));
+    c.height = Math.max(1, Math.round(img.naturalHeight * s));
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(img.src);
+    return canvasBlob(c, q);
+  }
+
+  async function onPhotoPicked(file) {
+    if (!file || !assets) return;
+    const box = $("#ed-photo");
+    box.classList.add("busy");
+    try {
+      const blob = await toJpeg(file, 1280, 0.82);
+      const res = await assets.upload(blob, { type: "image/jpeg" });
+      editor.uploaded.push(res.id);
+      editor.photoId = res.id;
+      editor.photoUrl = res.url;
+    } catch (e) {
+      const code = e && e.code;
+      toast(code === "too_large" ? "La foto è troppo grande." : code === "quota_or_state" ? "Spazio per le foto esaurito." : "Non sono riuscito a caricare la foto.");
+    }
+    box.classList.remove("busy");
+    renderEditorPhoto();
+  }
+
+  function collectEditor() {
+    const val = (s) => $(s).value;
+    return {
+      title: val("#ed-title"), author: val("#ed-author"), course: val("#ed-course"), servings: val("#ed-serv"), prepMin: val("#ed-prep"), cookMin: val("#ed-cook"),
+      ingredients: $$(".ed-group").flatMap((block) => {
+        const group = $(".ed-group-name", block).value;
+        return $$(".ed-ing", block).map((row) => ({
+          qty: $(".ed-qty", row).value, unit: $(".ed-unit", row).value, name: $(".ed-name", row).value, note: $(".ed-note", row).value, aisle: $(".ed-aisle", row).value, group: group,
+        }));
+      }),
+      steps: $$(".ed-step-t").map((t) => t.value),
+      nutrition: { kcal: val("#ed-kcal"), protein: val("#ed-pro"), carbs: val("#ed-carb"), fat: val("#ed-fat") },
+      notes: val("#ed-notes"),
+    };
+  }
+
+  async function saveEditor(btn) {
+    const raw = collectEditor();
+    if (!raw.title.trim()) {
+      $("#ed-title").focus();
+      toast("Scrivi un titolo per la ricetta.");
+      return;
+    }
+    const old = editor.id ? rec(editor.id) : null;
+    const id = editor.id || L.newId("r");
+    const now = Date.now();
+    const r = L.normalizeRecipe(
+      Object.assign(raw, {
+        photoId: editor.photoId, favorite: !!(old && old.favorite), source: old ? old.source : "manuale",
+        sourceText: old ? old.sourceText : "", createdAt: old ? old.createdAt : now,
+      }),
+      now
+    );
+    delete r.id;
+    btn.disabled = true;
+    state.recipes.set(id, sane(id, r));
+    const ok = await writeDoc("ricette/" + id, r);
+    btn.disabled = false;
+    if (!ok) {
+      if (old) state.recipes.set(id, old);
+      else state.recipes.delete(id);
+      return;
+    }
+    const drop = editor.uploaded.filter((a) => a !== editor.photoId);
+    if (editor.origPhotoId && editor.origPhotoId !== editor.photoId) drop.push(editor.origPhotoId);
+    editor.mounted = false;
+    go("r-" + id);
+    toast(old ? "Modifiche salvate." : "Ricetta salvata.");
+    if (assets) for (const a of drop) assets.delete(a).catch(() => {});
+  }
+
+  function cancelEditor() {
+    if (assets) for (const a of editor.uploaded) assets.delete(a).catch(() => {});
+    editor.uploaded = [];
+    editor.mounted = false;
+    go(editor.id ? "r-" + editor.id : "ricette");
+  }
+
+  async function deleteRecipe() {
+    const r = rec(editor.id);
+    if (!r) return cancelEditor();
+    if (!(await confirmSheet("Eliminare “" + r.title + "”? Non si può annullare.", "Elimina"))) return;
+    try {
+      await db.doc("ricette/" + r.id).delete();
+    } catch (e) {
+      writeFailed(e);
+      return;
+    }
+    state.recipes.delete(r.id);
+    const photos = editor.uploaded.concat(editor.origPhotoId ? [editor.origPhotoId] : []);
+    editor.mounted = false;
+    go("ricette");
+    toast("Ricetta eliminata.");
+    if (assets) for (const a of photos) assets.delete(a).catch(() => {});
+  }
+
+  // ---------- import: pasted text or screenshots -> Claude -> saved recipe ----------
+  const imp = { files: [], busy: false, ctl: null, offReason: "" };
+  const LADLE =
+    '<svg viewBox="0 0 120 96" aria-hidden="true"><ellipse cx="60" cy="90" rx="40" ry="4" fill="currentColor" opacity=".12"/>' +
+    '<g class="ladle"><path d="M60 6l-5 40" stroke="var(--muted)" stroke-width="5" stroke-linecap="round"/><ellipse cx="54" cy="47" rx="10" ry="5" fill="var(--muted)"/></g>' +
+    '<path d="M22 44h76v24a20 20 0 0 1-20 20H42a20 20 0 0 1-20-20z" fill="var(--sec)"/><rect x="16" y="40" width="88" height="8" rx="4" fill="var(--sec)"/>' +
+    '<path d="M12 54h10M98 54h10" stroke="var(--sec)" stroke-width="5" stroke-linecap="round"/><path d="M36 62h48" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".35"/></svg>';
+
+  function mountImport() {
+    const imgs = state.can.images;
+    const intro =
+      '<header class="band"><div class="wrap"><h1>Importa una ricetta</h1><p class="band-sub">Incolla il testo o carica gli screenshot: Claude trascrive la ricetta e la salva subito. Se qualcosa non torna, la correggi con Modifica.</p></div></header>';
+    if (state.mode === "loading") {
+      view.innerHTML = intro + '<div class="wrap"><p class="hint pad-t">Un attimo…</p></div>';
+      return;
+    }
+    if (!state.can.ai || !sample) {
+      view.innerHTML =
+        intro + '<div class="wrap"><div class="imp imp-off"><p>' + esc(imp.offReason || "La trascrizione con Claude non è disponibile qui.") +
+        '</p><a class="btn primary" href="#nuova">' + icon("edit") + "Scrivi a mano</a></div></div>";
+      return;
+    }
+    view.innerHTML =
+      intro + '<div class="wrap"><div class="imp" id="imp">' +
+      '<label class="field"><span>Testo della ricetta</span><textarea id="imp-text" rows="8" placeholder="Incolla qui la ricetta, anche con commenti e hashtag del post: Claude tiene solo quello che serve."></textarea></label>' +
+      '<label class="field"><span>Autore (facoltativo)</span><input id="imp-author" list="authors-dl" placeholder="Se lo lasci vuoto, lo legge Claude dal testo o dallo screenshot" autocomplete="off"></label>' + authorsDatalist() +
+      (imgs
+        ? '<div class="drop" id="drop"><div class="drop-h"><div><b>Screenshot</b><p class="hint">Fino a ' + imgs.maxCount +
+          ' immagini. Quelle molto lunghe vengono divise in pezzi per restare leggibili.</p></div><label class="btn">' + icon("image") +
+          'Aggiungi screenshot<input type="file" id="imp-files" accept="' + esc(imgs.mediaTypes.join(",")) + '" multiple class="sr"></label></div><div class="thumbs" id="thumbs"></div></div>'
+        : '<p class="hint">Gli screenshot non si possono inviare da qui: incolla il testo.</p>') +
+      '<p class="imp-err" id="imp-err" role="alert" hidden></p>' +
+      '<button class="btn primary wide" data-act="transcribe">' + icon("check") + "Trascrivi e salva</button>" +
+      '<div class="work" id="work" hidden>' + LADLE + '<p id="work-msg"></p><small id="work-sub"></small><button class="btn" data-act="stop">' + icon("stop") + "Ferma</button></div>" +
+      '<p class="hint">Preferisci scriverla tu? <a class="link" href="#nuova">Scrivi a mano</a></p></div></div>';
+    imp.files = [];
+    const input = $("#imp-files");
+    if (input)
+      input.addEventListener("change", (e) => {
+        addFiles(e.target.files);
+        e.target.value = "";
+      });
+    const drop = $("#drop");
+    if (drop) {
+      drop.addEventListener("dragover", (e) => e.preventDefault());
+      drop.addEventListener("drop", (e) => {
+        e.preventDefault();
+        addFiles(e.dataTransfer && e.dataTransfer.files);
+      });
+    }
+    $("#imp-text").addEventListener("paste", (e) => {
+      const files = e.clipboardData && e.clipboardData.files;
+      if (files && files.length && state.can.images) {
+        e.preventDefault();
+        addFiles(files);
+      }
+    });
+  }
+
+  function impErr(msg) {
+    const el = $("#imp-err");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.hidden = !msg;
+  }
+  function addFiles(list) {
+    const lim = state.can.images;
+    if (!list || !lim) return;
+    for (const f of Array.from(list)) {
+      if (!/^image\//.test(f.type)) continue;
+      if (imp.files.length >= lim.maxCount) {
+        impErr("Puoi aggiungere al massimo " + lim.maxCount + " screenshot.");
+        break;
+      }
+      imp.files.push({ file: f, url: URL.createObjectURL(f) });
+    }
+    renderThumbs();
+  }
+  function renderThumbs() {
+    const box = $("#thumbs");
+    if (!box) return;
+    box.innerHTML = imp.files
+      .map((x, i) => '<div class="thumb"><img src="' + esc(x.url) + '" alt="Screenshot ' + (i + 1) + '"><button type="button" data-act="thumb-del" data-i="' + i + '" aria-label="Togli screenshot">' + icon("x", "sm") + "</button></div>")
+      .join("");
+  }
+  function setWorking(on, msg, sub) {
+    const w = $("#work");
+    if (!w) return;
+    w.hidden = !on;
+    const btn = $("[data-act='transcribe']");
+    if (btn) btn.hidden = on;
+    $("#imp-text").disabled = on;
+    if (msg) $("#work-msg").textContent = msg;
+    $("#work-sub").textContent = sub || "";
+  }
+
+  async function screenshotBlobs(files, maxCount) {
+    const out = [];
+    for (let i = 0; i < files.length; i++) {
+      let img;
+      try {
+        img = await loadImg(files[i].file);
+      } catch (e) {
+        throw { code: "image_rejected" };
+      }
+      const w = img.naturalWidth;
+      const h = img.naturalHeight;
+      const slots = Math.max(1, maxCount - out.length - (files.length - i - 1));
+      for (const t of L.tilePlan(w, h, slots)) {
+        const s = Math.min(1, 1600 / w);
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(w * s));
+        c.height = Math.max(1, Math.round(t.h * s));
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, t.y, w, t.h, 0, 0, c.width, c.height);
+        out.push(await canvasBlob(c, 0.9));
+      }
+      URL.revokeObjectURL(img.src);
+    }
+    return out;
+  }
+
+  const AI_OFF = ["not_granted", "sampling_disabled", "not_declared", "capability_disabled", "capability_removed"];
+  function importError(e) {
+    const code = e && e.code;
+    if (AI_OFF.includes(code)) {
+      state.can.ai = false;
+      imp.offReason =
+        code === "not_granted"
+          ? "Mestolo non ha il permesso di usare Claude. Riapri la pagina e consenti l'accesso quando te lo chiede, oppure scrivi la ricetta a mano."
+          : "La trascrizione con Claude non è disponibile su questo account. Puoi scrivere la ricetta a mano.";
+      return mountImport();
+    }
+    if (code === "images_unavailable") {
+      state.can.images = null;
+      const text = $("#imp-text").value;
+      mountImport();
+      $("#imp-text").value = text;
+      return impErr("Gli screenshot non si possono inviare da qui: incolla il testo.");
+    }
+    const msg = {
+      cancelled: "Trascrizione fermata.",
+      rate_limited: e && e.reason === "usage_limit" ? "Hai raggiunto il limite di utilizzo di Claude. Riprova più tardi." : "Troppe richieste ravvicinate. Aspetta un momento e riprova.",
+      session_expired: "La sessione di Claude è scaduta: accedi di nuovo e riprova.",
+      image_rejected: "Uno degli screenshot non si legge (formato o dimensioni). Prova con un'altra immagine.",
+      refused: "Claude non ha trascritto questo contenuto. Prova con un altro testo.",
+      prompt_too_large: "Il testo è troppo lungo: incolla solo la parte con la ricetta.",
+      empty_recipe: "Non ho trovato ingredienti né passaggi. Controlla il testo o lo screenshot e riprova.",
+    }[code];
+    impErr(msg || "La trascrizione non è riuscita. Riprova tra poco.");
+  }
+
+  async function transcribe() {
+    if (imp.busy || !sample) return;
+    const text = $("#imp-text").value.trim();
+    if (!text && !imp.files.length) return impErr("Incolla il testo della ricetta o aggiungi uno screenshot.");
+    if (/^https?:\/\/\S+$/i.test(text) && !imp.files.length)
+      return impErr("Mestolo non può aprire i link: incolla il testo della ricetta (spesso è nella descrizione del post) oppure uno screenshot.");
+    impErr("");
+    imp.busy = true;
+    const ctl = (imp.ctl = new AbortController());
+    setWorking(true, "Preparo il materiale…");
+    try {
+      const images = imp.files.length && state.can.images ? await screenshotBlobs(imp.files, state.can.images.maxCount) : [];
+      if (ctl.signal.aborted) throw { code: "cancelled" };
+      setWorking(true, "Claude sta leggendo la ricetta…", "La prima volta Claude ti chiede il permesso di usarlo da questa pagina.");
+      const o = { modelTier: "default", signal: ctl.signal, onText: () => setWorking(true, "Sto scrivendo la ricetta…") };
+      if (images.length) o.images = images;
+      const out = await sample.json(L.buildTranscribePrompt(text, images.length), o);
+      if (!out || typeof out !== "object" || Array.isArray(out)) throw { code: "invalid_json" };
+      if (out.error) {
+        impErr(String(out.error).slice(0, 300));
+        return;
+      }
+      const now = Date.now();
+      const source = text && images.length ? "testo+screenshot" : images.length ? "screenshot" : "testo";
+      const typed = ($("#imp-author") || { value: "" }).value.trim();
+      const r = L.normalizeRecipe(Object.assign({}, out, { author: typed || out.author, source: source, sourceText: text, favorite: false, photoId: null, createdAt: now }), now);
+      delete r.id;
+      if (!r.ingredients.length && !r.steps.length) throw { code: "empty_recipe" };
+      const id = L.newId("r");
+      state.recipes.set(id, sane(id, r));
+      const ok = await writeDoc("ricette/" + id, r);
+      if (!ok) {
+        state.recipes.delete(id);
+        return;
+      }
+      for (const x of imp.files) URL.revokeObjectURL(x.url);
+      imp.files = [];
+      go("r-" + id);
+      toast("Ricetta salvata. Se qualcosa non torna, tocca Modifica.");
+    } catch (e) {
+      importError(e);
+    } finally {
+      imp.busy = false;
+      imp.ctl = null;
+      setWorking(false);
+    }
+  }
+
+  // ---------- authors ----------
+  const TONES = ["primo", "contorno", "dolce", "bevanda", "colazione", "secondo", "unico", "antipasto"];
+  function avatarHTML(name) {
+    if (!name) return '<span class="avatar c-altro" aria-hidden="true">?</span>';
+    const initials = name.replace(/^@+/, "").split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join("");
+    let h = 0;
+    for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return '<span class="avatar c-' + TONES[h % TONES.length] + '" aria-hidden="true">' + esc(initials || "?") + "</span>";
+  }
+  function authorsDatalist() {
+    return '<datalist id="authors-dl">' + L.groupByAuthor(sortedRecipes()).filter((g) => g.key).map((g) => '<option value="' + esc(g.name) + '"></option>').join("") + "</datalist>";
+  }
+  const countLabel = (n) => (n === 1 ? "1 ricetta" : n + " ricette");
+
+  function mountAuthors() {
+    view.innerHTML =
+      '<header class="band"><div class="wrap"><h1>Autori</h1><p class="band-sub">Una cartella per ogni autore: si crea da sola quando importi una sua ricetta.</p></div></header><div class="wrap"><div class="authors" id="authors"></div></div>';
+    renderAuthors();
+  }
+  function renderAuthors() {
+    const box = $("#authors");
+    if (!box) return;
+    if (!state.loaded) {
+      box.innerHTML = '<div class="skel skel-d"></div>';
+      return;
+    }
+    const groups = L.groupByAuthor(sortedRecipes());
+    if (!groups.length) {
+      box.innerHTML = '<p class="hint">Ancora nessuna ricetta. <a class="link" href="#importa">Importane una</a>.</p>';
+      return;
+    }
+    box.innerHTML =
+      groups
+        .map((g) => {
+          const key = g.key || "senza-autore";
+          return (
+            '<a class="author" href="#autore-' + esc(key) + '">' + avatarHTML(g.key ? g.name : "") + '<span class="au-b"><b>' + esc(g.key ? g.name : "Senza autore") +
+            "</b><small>" + countLabel(g.count) + '</small></span><span class="au-plates">' +
+            g.recipes.slice(0, 3).map((r) => '<span class="art c-' + slug(r.course) + '">' + artSvg(r.course) + "</span>").join("") + "</span>" + icon("right") + "</a>"
+          );
+        })
+        .join("") +
+      (groups.every((g) => !g.key) ? '<p class="hint">L\'autore si aggiunge da solo quando importi una ricetta che lo indica; per quelle già salvate scrivilo in Modifica.</p>' : "");
+  }
+  function authorRecipes(key) {
+    return sortedRecipes().filter((r) => (key === "senza-autore" ? !L.authorKey(r.author) : L.authorKey(r.author) === key));
+  }
+  function renderAuthor() {
+    const key = state.param;
+    if (!state.loaded) {
+      view.innerHTML = '<div class="wrap"><div class="skel skel-d"></div></div>';
+      return;
+    }
+    const list = authorRecipes(key);
+    if (!list.length) {
+      view.innerHTML = '<div class="notice"><h1>Nessuna ricetta</h1><p>Questo autore non ha più ricette.</p><a class="btn" href="#autori">Torna agli autori</a></div>';
+      return;
+    }
+    const none = key === "senza-autore";
+    const name = none ? "Senza autore" : L.groupByAuthor(list)[0].name;
+    view.innerHTML =
+      '<header class="band"><div class="wrap au-h"><button type="button" class="icon-btn" data-act="go-authors" aria-label="Torna agli autori">' + icon("back") + "</button>" +
+      avatarHTML(none ? "" : name) + '<div><h1>' + esc(name) + '</h1><p class="band-sub">' + countLabel(list.length) + '</p></div></div></header><div class="wrap">' +
+      (state.can.write && !none ? '<div class="au-tools"><button type="button" class="btn" data-act="author-rename">' + icon("edit") + "Rinomina</button></div>" : "") +
+      '<section class="grid">' + list.map(cardHTML).join("") + "</section></div>";
+    wirePhotos(view);
+  }
+  function openRename() {
+    const list = authorRecipes(state.param);
+    if (!list.length) return;
+    const name = L.groupByAuthor(list)[0].name;
+    openSheet(
+      '<div class="sheet-h"><h2>Rinomina autore</h2><button type="button" class="icon-btn" data-act="close-sheet" aria-label="Chiudi">' + icon("x") + "</button></div>" +
+        '<label class="field"><span>Nome</span><input id="rename-author" value="' + esc(name) + '" autocomplete="off" maxlength="80"></label>' +
+        '<p class="hint">Il nome cambia in ' + (list.length === 1 ? "questa ricetta" : "tutte le sue " + list.length + " ricette") + ".</p>" +
+        '<button type="button" class="btn primary wide" data-act="author-rename-save">' + icon("check") + "Salva</button>",
+      (p) => {
+        const i = $("#rename-author", p);
+        i.focus();
+        i.select();
+      }
+    );
+  }
+  async function saveRename(btn) {
+    const input = $("#rename-author");
+    const name = input.value.trim().slice(0, 80);
+    if (!name) return input.focus();
+    const list = authorRecipes(state.param);
+    btn.disabled = true;
+    let ok = true;
+    for (const r of list) {
+      const next = Object.assign({}, r, { author: name });
+      delete next.id;
+      state.recipes.set(r.id, Object.assign({}, next, { id: r.id }));
+      if (!(await writeDoc("ricette/" + r.id, next))) {
+        ok = false;
+        break;
+      }
+    }
+    closeSheet();
+    if (!ok) return update();
+    go("autore-" + L.authorKey(name));
+    toast("Autore rinominato.");
+  }
+
+  // ---------- weekly plan ----------
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const mealLabel = (k) => (L.MEALS.find((m) => m.key === k) || L.MEALS[3]).label;
+  const byIdObj = () => Object.fromEntries(state.recipes);
+
+  function weekBarHTML(week, prefix) {
+    const cur = L.mondayOf(new Date());
+    return (
+      '<div class="weekbar"><button class="icon-btn" data-act="' + prefix + '-prev" aria-label="Settimana precedente">' + icon("left") + "</button>" +
+      '<div class="mid"><strong>' + esc(L.weekLabel(week)) + "</strong>" +
+      (prefix === "week" && week !== cur ? '<button class="today-btn" data-act="week-today">Questa settimana</button>' : "") +
+      '</div><button class="icon-btn" data-act="' + prefix + '-next" aria-label="Settimana successiva">' + icon("right") + "</button></div>"
+    );
+  }
+  function daysHTML(week, selected, act, marks) {
+    const today = L.dateKey(new Date());
+    return L.weekDays(week)
+      .map((k) => {
+        const d = L.dayLabel(k);
+        const cls = "day" + (k === selected ? " on" : "") + (k === today ? " today" : "") + (marks && marks.has(k) ? " has" : "");
+        return '<button type="button" class="' + cls + '" data-act="' + act + '" data-day="' + k + '" aria-pressed="' + (k === selected) + '" aria-label="' + esc(d.long) + '"><span>' + d.dow + "</span><b>" + d.num + "</b><i></i></button>";
+      })
+      .join("");
+  }
+
+  function mountPlan() {
+    view.innerHTML = '<header class="band"><div class="wrap"><h1>Piano della settimana</h1></div></header><div class="wrap"><div id="plan"></div></div>';
+    renderPlan();
+  }
+  function renderPlan() {
+    const box = $("#plan");
+    if (!box) return;
+    const days = L.weekDays(state.week);
+    const today = L.dateKey(new Date());
+    if (!days.includes(state.day)) state.day = days.includes(today) ? today : days[0];
+    const dayItems = state.plan.filter((i) => i.day === state.day);
+    const kcal = L.dayKcal(dayItems, byIdObj());
+    box.innerHTML =
+      weekBarHTML(state.week, "week") +
+      '<div class="days">' + daysHTML(state.week, state.day, "day", new Set(state.plan.map((i) => i.day))) + "</div>" +
+      '<div class="day-h"><h2>' + esc(cap(L.dayLabel(state.day).long)) + "</h2>" +
+      (kcal ? '<p class="day-k">circa <b>' + fmtInt(kcal) + "</b> kcal a persona, stima</p>" : "") + "</div>" +
+      L.MEALS.map((m) => mealHTML(m, dayItems.filter((i) => i.meal === m.key))).join("") +
+      (state.loaded && !state.recipes.size && state.can.write ? '<p class="hint pad-t">Per riempire il piano servono ricette: <a class="link" href="#importa">importane una</a>.</p>' : "");
+    wirePhotos(box);
+  }
+  function mealHTML(m, items) {
+    return (
+      '<section class="meal" data-meal="' + m.key + '"><h3>' + m.label + "</h3>" + items.map(planItemHTML).join("") +
+      (state.can.write ? '<button type="button" class="add-meal" data-act="plan-add" data-meal="' + m.key + '">' + icon("plus", "sm") + "Aggiungi</button>" : items.length ? "" : '<p class="hint">Niente in programma.</p>') +
+      "</section>"
+    );
+  }
+  function planItemHTML(it) {
+    const r = rec(it.recipeId);
+    const w = state.can.write;
+    const id = esc(it.id);
+    const del = w ? '<button type="button" class="icon-btn sm" data-act="plan-del" data-id="' + id + '" aria-label="Togli dal piano">' + icon("x") + "</button>" : "<span></span>";
+    if (!r) return '<div class="pitem"><div class="art c-altro">' + artSvg("Altro") + '</div><span class="gone">Ricetta eliminata</span><span></span>' + del + "</div>";
+    const ctl = w
+      ? '<div class="stepper" role="group" aria-label="Porzioni"><button type="button" data-act="plan-minus" data-id="' + id + '" aria-label="Meno porzioni">' + icon("minus", "sm") +
+        "</button><output>" + esc(it.servings) + '</output><button type="button" data-act="plan-plus" data-id="' + id + '" aria-label="Più porzioni">' + icon("plus", "sm") + "</button></div>"
+      : '<span class="hint">' + esc(it.servings) + " porz.</span>";
+    return '<div class="pitem">' + picHTML(r) + '<a href="#r-' + esc(r.id) + '">' + esc(r.title) + "</a>" + ctl + del + "</div>";
+  }
+
+  function savePlan(items) {
+    state.plan = items;
+    renderPlan();
+    return writeDoc("piani/" + state.week, { items: items });
+  }
+  function changePlanItem(id, fn) {
+    if (!state.can.write) return;
+    savePlan(state.plan.map((i) => (i.id === id ? fn(Object.assign({}, i)) : i)).filter(Boolean));
+  }
+  function changeWeek(week) {
+    const idx = Math.max(0, L.weekDays(state.week).indexOf(state.day));
+    flushGrocery();
+    state.week = week;
+    state.day = L.addDays(week, idx);
+    subscribeWeek();
+    update();
+  }
+
+  let pickerRedraw = null;
+  function openPicker(meal) {
+    openSheet(
+      '<div class="sheet-h"><h2>' + esc(mealLabel(meal)) + " di " + esc(L.dayLabel(state.day).long) + '</h2><button type="button" class="icon-btn" data-act="close-sheet" aria-label="Chiudi">' + icon("x") + "</button></div>" +
+        '<input id="pick-q" type="search" placeholder="Cerca una ricetta" aria-label="Cerca una ricetta" autocomplete="off"><div class="pick" id="pick"></div>',
+      (panel) => {
+        const q = $("#pick-q", panel);
+        const draw = () => {
+          const box = $("#pick", panel);
+          if (!box) return;
+          const all = sortedRecipes();
+          if (!state.loaded) return (box.innerHTML = '<p class="hint">Sto caricando le ricette…</p>');
+          if (!all.length) return (box.innerHTML = '<p class="hint">Non hai ancora ricette. <a class="link" href="#importa">Importane una</a>.</p>');
+          const list = all.filter((r) => L.matchesSearch(r, q.value));
+          box.innerHTML = list.length
+            ? list
+                .map((r) => '<button type="button" data-act="pick" data-id="' + esc(r.id) + '" data-meal="' + meal + '">' + picHTML(r) + "<span><b>" + esc(r.title) + "</b><small>" + esc(r.course) +
+                  '</small><span class="meta">' + timesHTML(r, true) + "</span></span></button>")
+                .join("")
+            : '<p class="hint">Nessuna ricetta trovata.</p>';
+          wirePhotos(panel);
+        };
+        q.addEventListener("input", draw);
+        pickerRedraw = draw;
+        draw();
+      }
+    );
+  }
+
+  const defaultMeal = (course) => (course === "Colazione" ? "colazione" : ["Spuntino", "Dolce", "Bevanda"].includes(course) ? "spuntino" : "cena");
+  let addSheet = null;
+  function openAddPlan() {
+    const r = rec(state.param);
+    if (!r) return;
+    const today = L.dateKey(new Date());
+    addSheet = { r: r, week: L.mondayOf(new Date()), day: today, meal: defaultMeal(r.course), servings: r.servings };
+    openSheet("", drawAddPlan);
+  }
+  function drawAddPlan() {
+    const s = addSheet;
+    const panel = $("#sheet .panel");
+    if (!s || !panel) return;
+    if (!L.weekDays(s.week).includes(s.day)) s.day = s.week;
+    panel.innerHTML =
+      '<div class="sheet-h"><h2>Aggiungi al piano</h2><button type="button" class="icon-btn" data-act="close-sheet" aria-label="Chiudi">' + icon("x") + "</button></div>" +
+      '<p class="hint">' + esc(s.r.title) + "</p>" + weekBarHTML(s.week, "sh") +
+      '<div class="days sheet-days">' + daysHTML(s.week, s.day, "sh-day") + "</div>" +
+      '<div class="meals">' + L.MEALS.map((m) => '<button type="button" data-act="sh-meal" data-meal="' + m.key + '" class="' + (m.key === s.meal ? "on" : "") + '">' + m.label + "</button>").join("") + "</div>" +
+      '<div class="sec-h"><b>Porzioni</b><div class="stepper" role="group" aria-label="Porzioni"><button type="button" data-act="sh-minus" aria-label="Meno porzioni">' + icon("minus") +
+      "</button><output>" + s.servings + '</output><button type="button" data-act="sh-plus" aria-label="Più porzioni">' + icon("plus") + "</button></div></div>" +
+      '<button type="button" class="btn plan-fill wide" data-act="plan-confirm">' + icon("check") + "Aggiungi a " + esc(L.dayLabel(s.day).long) + ", " + esc(mealLabel(s.meal).toLowerCase()) + "</button>";
+  }
+  async function confirmAddPlan(btn) {
+    const s = addSheet;
+    if (!s) return;
+    btn.disabled = true;
+    const item = { id: L.newId("p"), day: s.day, meal: s.meal, recipeId: s.r.id, servings: s.servings };
+    let ok;
+    if (s.week === state.week) ok = await savePlan(state.plan.concat([item]));
+    else {
+      let items = [];
+      try {
+        const d = await db.doc("piani/" + s.week).get();
+        const x = d.exists ? d.data() : null;
+        items = x && Array.isArray(x.items) ? x.items.filter(validItem).map((i) => Object.assign({}, i)) : [];
+      } catch (e) {
+        /* start from an empty week */
+      }
+      ok = await writeDoc("piani/" + s.week, { items: items.concat([item]) });
+    }
+    closeSheet();
+    addSheet = null;
+    if (ok) toast("Aggiunta al piano: " + L.dayLabel(item.day).long + ", " + mealLabel(item.meal).toLowerCase() + ".");
+  }
+  // ---------- grocery list ----------
+  function mountGrocery() {
+    view.innerHTML =
+      '<header class="band"><div class="wrap"><h1>Lista della spesa</h1></div></header><div class="wrap"><div id="gweek"></div>' +
+      '<div class="seg" role="group" aria-label="Ordina la lista"><button type="button" data-act="g-group" data-group="reparto">Per reparto</button><button type="button" data-act="g-group" data-group="ricetta">Per ricetta</button></div>' +
+      (state.can.write
+        ? '<form class="g-add" id="g-form"><input id="g-new" placeholder="Aggiungi qualcosa alla lista" aria-label="Aggiungi alla lista" autocomplete="off" enterkeyhint="done" maxlength="120"><button class="btn shop" data-act="g-add">' + icon("plus") + "Aggiungi</button></form>"
+        : "") +
+      '<div id="glist"></div><div class="g-tools"><button type="button" class="btn" data-act="g-copy">' + icon("copy") + "Copia lista</button>" +
+      (state.can.write ? '<button type="button" class="btn" data-act="g-reset">' + icon("redo") + "Togli le spunte</button>" : "") + "</div></div>";
+    const form = $("#g-form");
+    if (form)
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        addExtra();
+      });
+    renderGrocery();
+  }
+
+  function gRowHTML(key, name, qty, sub) {
+    const done = !!state.grocery.checked[key];
+    return (
+      '<div class="g-row' + (done ? " done" : "") + '"><button type="button" class="box" data-act="g-check" data-key="' + esc(key) + '" aria-pressed="' + done + '" aria-label="Spunta ' + esc(name) + '"' +
+      (state.can.write ? "" : " disabled") + "><span>" + icon("check", "sm") + '</span></button><div class="nm">' + esc(name) + (sub ? "<small>" + esc(sub) + "</small>" : "") +
+      '</div><div class="qt">' + esc(qty) + "</div></div>"
+    );
+  }
+  function gExtraHTML(e) {
+    return (
+      '<div class="g-row extra' + (e.done ? " done" : "") + '"><button type="button" class="box" data-act="g-extra" data-id="' + esc(e.id) + '" aria-pressed="' + !!e.done + '" aria-label="Spunta ' + esc(e.text) + '"' +
+      (state.can.write ? "" : " disabled") + "><span>" + icon("check", "sm") + '</span></button><div class="nm">' + esc(e.text) + "</div>" +
+      (state.can.write ? '<button type="button" class="icon-btn sm" data-act="g-extra-del" data-id="' + esc(e.id) + '" aria-label="Togli ' + esc(e.text) + '">' + icon("x") + "</button>" : "<span></span>") + "</div>"
+    );
+  }
+
+  function renderGrocery() {
+    const box = $("#glist");
+    if (!box) return;
+    $("#gweek").innerHTML = weekBarHTML(state.week, "week");
+    for (const b of $$(".seg button")) b.classList.toggle("on", b.dataset.group === state.group);
+    const byId = byIdObj();
+    const list = L.buildGrocery(state.plan, byId);
+    const g = state.grocery;
+    const total = list.length + g.extras.length;
+    if (!total) {
+      box.innerHTML =
+        '<div class="empty"><div class="art c-contorno">' + artSvg("Contorno") + "</div><h2>Lista vuota</h2><p>Metti qualche ricetta nel piano di questa settimana: qui comparirà tutto quello che serve comprare.</p>" +
+        '<a class="btn plan" href="#piano">' + icon("cal") + "Vai al piano</a></div>";
+      return;
+    }
+    const todo = list.filter((i) => !g.checked[i.key]).length + g.extras.filter((e) => !e.done).length;
+    let html =
+      '<div class="g-sum"><strong>' + (todo ? (todo === 1 ? "1 cosa da prendere" : todo + " cose da prendere") : "Tutto preso") + '</strong><span class="hint">' +
+      (total - todo) + " già nel carrello</span></div>";
+    if (g.extras.length) html += '<section class="g-group"><h3>Aggiunte a mano</h3>' + g.extras.map(gExtraHTML).join("") + "</section>";
+    if (state.group === "reparto") {
+      const groups = new Map();
+      for (const it of list) {
+        if (!groups.has(it.aisle)) groups.set(it.aisle, []);
+        groups.get(it.aisle).push(it);
+      }
+      for (const [aisle, items] of groups)
+        html += '<section class="g-group"><h3>' + esc(aisle) + "</h3>" + items.map((it) => gRowHTML(it.key, it.name, L.groceryLine(it), it.recipes.join(", "))).join("") + "</section>";
+    } else {
+      const ids = Array.from(new Set(state.plan.map((i) => i.recipeId))).filter((id) => byId[id]);
+      for (const id of ids) {
+        const items = state.plan.filter((i) => i.recipeId === id);
+        html +=
+          '<section class="g-group"><h3>' + esc(byId[id].title) + (items.length > 1 ? " (" + items.length + " volte)" : "") + "</h3>" +
+          L.buildGrocery(items, byId).map((it) => gRowHTML(it.key, it.name, L.groceryLine(it), "")).join("") + "</section>";
+      }
+    }
+    box.innerHTML = html;
+  }
+
+  function saveGrocery() {
+    renderGrocery();
+    clearTimeout(groceryTimer);
+    const wk = state.week;
+    groceryTimer = setTimeout(() => {
+      groceryTimer = 0;
+      writeDoc("spesa/" + wk, { checked: state.grocery.checked, extras: state.grocery.extras });
+    }, 400);
+  }
+  function addExtra() {
+    const input = $("#g-new");
+    const text = input.value.trim().slice(0, 120);
+    if (!text) return input.focus();
+    state.grocery.extras.push({ id: L.newId("e"), text: text, done: false });
+    input.value = "";
+    saveGrocery();
+  }
+  async function copyList() {
+    const text = L.groceryText(L.buildGrocery(state.plan, byIdObj()), state.grocery.checked, state.grocery.extras, L.weekLabel(state.week));
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("Lista copiata: incollala dove vuoi.");
+    } catch (e) {
+      openSheet(
+        '<div class="sheet-h"><h2>Copia la lista</h2><button type="button" class="icon-btn" data-act="close-sheet" aria-label="Chiudi">' + icon("x") +
+          '</button></div><p class="hint">Seleziona il testo e copialo.</p><textarea class="copybox" readonly aria-label="Lista della spesa">' + esc(text) + "</textarea>",
+        (p) => {
+          const t = $(".copybox", p);
+          t.focus();
+          t.select();
+        }
+      );
+    }
+  }
+
+  // ---------- actions ----------
+  const ACTIONS = {
+    "close-sheet": () => closeSheet(),
+    "confirm-ok": () => closeSheet(true),
+    back: () => go("ricette"),
+    chip: (b) => {
+      const c = b.dataset.course || "";
+      state.course = state.course === c ? "" : c;
+      if (!c) state.favOnly = false;
+      renderGrid();
+    },
+    "fav-chip": () => {
+      state.favOnly = !state.favOnly;
+      renderGrid();
+    },
+    fav: () => toggleFav(),
+    edit: () => go("modifica-" + state.param),
+    "serv-minus": () => setServings(-1),
+    "serv-plus": () => setServings(1),
+    "ing-add": (b) => {
+      const block = b.closest(".ed-group");
+      $(".ed-ings", block).insertAdjacentHTML("beforeend", ingRowHTML(emptyIng()));
+      const rows = $$(".ed-ing", block);
+      $(".ed-qty", rows[rows.length - 1]).focus();
+    },
+    "ing-del": (b) => {
+      const row = b.closest(".ed-ing");
+      if ($$(".ed-ing", row.closest(".ed-group")).length > 1) row.remove();
+      else for (const i of $$("input", row)) i.value = "";
+    },
+    "group-add": () => {
+      $("#ed-groups").insertAdjacentHTML("beforeend", groupBlockHTML({ name: "", items: [] }));
+      const blocks = $$(".ed-group");
+      $(".ed-group-name", blocks[blocks.length - 1]).focus();
+    },
+    "group-del": (b) => {
+      const block = b.closest(".ed-group");
+      if ($$(".ed-group").length > 1) return block.remove();
+      $(".ed-group-name", block).value = "";
+      $(".ed-ings", block).innerHTML = ingRowHTML(emptyIng());
+    },
+    "step-add": () => {
+      $("#ed-steps").insertAdjacentHTML("beforeend", stepRowHTML(""));
+      renumberSteps();
+      const t = $$(".ed-step-t");
+      t[t.length - 1].focus();
+    },
+    "step-del": (b) => {
+      const row = b.closest(".ed-step");
+      if ($$(".ed-step").length > 1) row.remove();
+      else $(".ed-step-t", row).value = "";
+      renumberSteps();
+    },
+    "photo-remove": () => {
+      editor.photoId = null;
+      editor.photoUrl = "";
+      renderEditorPhoto();
+    },
+    "add-plan": () => openAddPlan(),
+    "go-authors": () => go("autori"),
+    "author-rename": () => openRename(),
+    "author-rename-save": (b) => saveRename(b),
+    day: (b) => {
+      state.day = b.dataset.day;
+      renderPlan();
+    },
+    "week-prev": () => changeWeek(L.addDays(state.week, -7)),
+    "week-next": () => changeWeek(L.addDays(state.week, 7)),
+    "week-today": () => {
+      changeWeek(L.mondayOf(new Date()));
+      state.day = L.dateKey(new Date());
+      update();
+    },
+    "plan-add": (b) => openPicker(b.dataset.meal),
+    "plan-del": (b) => changePlanItem(b.dataset.id, () => null),
+    "plan-minus": (b) => changePlanItem(b.dataset.id, (i) => Object.assign(i, { servings: Math.max(1, (i.servings || 1) - 1) })),
+    "plan-plus": (b) => changePlanItem(b.dataset.id, (i) => Object.assign(i, { servings: Math.min(50, (i.servings || 1) + 1) })),
+    pick: (b) => {
+      const r = rec(b.dataset.id);
+      closeSheet();
+      if (r) savePlan(state.plan.concat([{ id: L.newId("p"), day: state.day, meal: b.dataset.meal, recipeId: r.id, servings: r.servings }]));
+    },
+    "sh-prev": () => {
+      addSheet.week = L.addDays(addSheet.week, -7);
+      addSheet.day = L.addDays(addSheet.day, -7);
+      drawAddPlan();
+    },
+    "sh-next": () => {
+      addSheet.week = L.addDays(addSheet.week, 7);
+      addSheet.day = L.addDays(addSheet.day, 7);
+      drawAddPlan();
+    },
+    "sh-day": (b) => {
+      addSheet.day = b.dataset.day;
+      drawAddPlan();
+    },
+    "sh-meal": (b) => {
+      addSheet.meal = b.dataset.meal;
+      drawAddPlan();
+    },
+    "sh-minus": () => {
+      addSheet.servings = Math.max(1, addSheet.servings - 1);
+      drawAddPlan();
+    },
+    "sh-plus": () => {
+      addSheet.servings = Math.min(50, addSheet.servings + 1);
+      drawAddPlan();
+    },
+    "plan-confirm": (b) => confirmAddPlan(b),
+    "g-group": (b) => {
+      state.group = b.dataset.group;
+      renderGrocery();
+    },
+    "g-check": (b) => {
+      if (!state.can.write) return;
+      const k = b.dataset.key;
+      if (state.grocery.checked[k]) delete state.grocery.checked[k];
+      else state.grocery.checked[k] = true;
+      saveGrocery();
+    },
+    "g-extra": (b) => {
+      const e = state.grocery.extras.find((x) => x.id === b.dataset.id);
+      if (!e || !state.can.write) return;
+      e.done = !e.done;
+      saveGrocery();
+    },
+    "g-extra-del": (b) => {
+      state.grocery.extras = state.grocery.extras.filter((x) => x.id !== b.dataset.id);
+      saveGrocery();
+    },
+    "g-add": () => addExtra(),
+    "g-copy": () => copyList(),
+    "g-reset": () => {
+      state.grocery.checked = {};
+      for (const e of state.grocery.extras) e.done = false;
+      saveGrocery();
+    },
+    transcribe: () => transcribe(),
+    stop: () => imp.ctl && imp.ctl.abort(),
+    "thumb-del": (b) => {
+      const i = Number(b.dataset.i);
+      const x = imp.files[i];
+      if (x) URL.revokeObjectURL(x.url);
+      imp.files.splice(i, 1);
+      renderThumbs();
+    },
+    save: (b) => saveEditor(b),
+    cancel: () => cancelEditor(),
+    delete: () => deleteRecipe(),
+  };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-act]");
+    if (!b || !ACTIONS[b.dataset.act]) return;
+    e.preventDefault();
+    ACTIONS[b.dataset.act](b, e);
+  });
+  document.addEventListener("change", (e) => {
+    if (e.target.id === "ed-course" && !editor.photoId) renderEditorPhoto();
+  });
+
+  // ---------- data ----------
+  let unsubPlan = null;
+  let unsubGrocery = null;
+  function subscribeRecipes() {
+    const timer = setTimeout(() => {
+      state.slow = true;
+      update();
+    }, 10000);
+    db.collection("ricette").onSnapshot(
+      (snap) => {
+        const m = new Map();
+        for (const d of snap.docs) {
+          const x = d.data();
+          if (x) m.set(d.id, sane(d.id, x));
+        }
+        state.recipes = m;
+        state.loaded = true;
+        if (pickerRedraw) pickerRedraw();
+        if (!snap.metadata || !snap.metadata.fromCache) {
+          clearTimeout(timer);
+          state.slow = false;
+        }
+        update();
+      },
+      () => {
+        clearTimeout(timer);
+        state.loaded = true;
+        toast("Non riesco a leggere le ricette. Ricarica la pagina più tardi.");
+        update();
+      }
+    );
+  }
+  const validItem = (it) => it && typeof it.recipeId === "string" && typeof it.day === "string" && L.MEALS.some((m) => m.key === it.meal);
+  function subscribeWeek() {
+    if (unsubPlan) unsubPlan();
+    if (unsubGrocery) unsubGrocery();
+    const wk = state.week;
+    state.plan = [];
+    state.grocery = { checked: {}, extras: [] };
+    unsubPlan = db.doc("piani/" + wk).onSnapshot(
+      (d) => {
+        if (wk !== state.week || isWriting("piani/" + wk)) return;
+        const x = d.exists ? d.data() : null;
+        state.plan = x && Array.isArray(x.items) ? x.items.filter(validItem).map((i) => Object.assign({}, i)) : [];
+        update();
+      },
+      () => {}
+    );
+    unsubGrocery = db.doc("spesa/" + wk).onSnapshot(
+      (d) => {
+        if (wk !== state.week || groceryBusy()) return;
+        const x = d.exists ? d.data() : null;
+        state.grocery = {
+          checked: x && x.checked && typeof x.checked === "object" ? Object.assign({}, x.checked) : {},
+          extras: x && Array.isArray(x.extras) ? x.extras.filter((e) => e && typeof e.text === "string").map((e) => Object.assign({}, e)) : [],
+        };
+        update();
+      },
+      () => {}
+    );
+  }
+  let groceryTimer = 0;
+  const groceryBusy = () => !!groceryTimer || isWriting("spesa/" + state.week);
+  function flushGrocery() {
+    if (!groceryTimer) return;
+    clearTimeout(groceryTimer);
+    groceryTimer = 0;
+    writeDoc("spesa/" + state.week, { checked: state.grocery.checked, extras: state.grocery.extras });
+  }
+
+  async function init() {
+    const c = window.MestoloRuntime;
+    if (!c || typeof c.use !== "function") {
+      state.mode = "noruntime";
+      return mount();
+    }
+    const got = await Promise.all(["db", "sample", "assets", "user"].map((n) => Promise.resolve(c.use(n)).catch(() => null)));
+    db = got[0];
+    sample = got[1];
+    assets = got[2];
+    user = got[3];
+    if (!db) {
+      state.mode = "signedout";
+      return mount();
+    }
+    state.mode = "ready";
+    if (user && typeof user.can === "function") {
+      try {
+        if ((await user.can("data.write")) === false) setReadOnly();
+      } catch (e) {
+        /* not told: keep inputs */
+      }
+    }
+    state.can.photos = !!assets && state.can.write;
+    if (sample && state.can.write) {
+      state.can.ai = true;
+      try {
+        const lim = await sample.limits();
+        state.can.images = lim && lim.images ? lim.images : null;
+      } catch (e) {
+        state.can.images = null;
+      }
+    }
+    subscribeRecipes();
+    subscribeWeek();
+    mount();
+  }
+
+  onRoute();
+  init();
+}
