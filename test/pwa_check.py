@@ -3,6 +3,7 @@
 Usage: node build.mjs && python3 test/pwa_check.py [task ...]
 """
 import http.server
+import json
 import pathlib
 import re
 import shutil
@@ -120,7 +121,81 @@ def task_update(browser):
     srv.close()
 
 
-TASKS = {"install": task_install, "offline": task_offline, "update": task_update}
+def seed_many(page, n):
+    page.evaluate("""async (n) => {
+      const s = await MestoloDB.open("mestolo");
+      const a = MestoloAssets.create(s);
+      const c = document.createElement("canvas");
+      c.width = 24; c.height = 16;
+      for (let i = 0; i < n; i++) {
+        c.getContext("2d").fillStyle = "hsl(" + (i * 7) + ",70%,50%)";
+        c.getContext("2d").fillRect(0, 0, 24, 16);
+        const blob = await new Promise((res) => c.toBlob(res, "image/png"));
+        const up = await a.upload(blob, {type: "image/png"});
+        const id = "rb" + String(i).padStart(3, "0");
+        await s.doc("ricette/" + id).set({title: "Ricetta " + i, course: "Altro", servings: 2, ingredients: [], steps: [], photoId: up.id, createdAt: i, updatedAt: i});
+      }
+      const mon = MestoloLogic.mondayOf(new Date());
+      await s.doc("piani/" + mon).set({items: [{id: "p1", day: MestoloLogic.dateKey(new Date()), meal: "cena", recipeId: "rb007", servings: 2}]});
+    }""", n)
+
+
+def task_backup(browser):
+    srv = Server(DIST)
+    ctx, page = new_page(browser)
+    open_controlled(page, srv.base)
+    seed_many(page, 100)
+    page.goto(srv.base + "#impostazioni")
+    expect(page.locator("#set-backup")).to_contain_text("Ultimo backup: mai")
+    with page.expect_download() as dl:
+        page.click("[data-act='backup-export']")
+    file = pathlib.Path(tempfile.mkdtemp()) / dl.value.suggested_filename
+    dl.value.save_as(file)
+    assert re.match(r"mestolo-backup-\d{4}-\d{2}-\d{2}\.json$", file.name), file.name
+    data = json.loads(file.read_text())
+    assert data["format"] == "mestolo-backup" and data["version"] == 1, data.keys()
+    assert len([d for d in data["docs"] if d["path"].startswith("ricette/")]) == 100 and len(data["blobs"]) == 100
+    assert "gemini-key" not in file.read_text()
+    expect(page.locator("#set-backup")).to_contain_text("Ultimo backup: oggi")
+    ctx.close()
+
+    # a clean phone gets everything back
+    ctx, page = new_page(browser)
+    open_controlled(page, srv.base + "#impostazioni")
+    page.set_input_files("#set-restore", str(file))
+    expect(page.locator("#set-backup-out")).to_contain_text("Ripristinate 100 ricette e 100 foto", timeout=20000)
+    page.goto(srv.base + "#ricette")
+    expect(page.locator("#count")).to_contain_text("100", timeout=10000)
+    page.wait_for_function("[...document.querySelectorAll('img[data-photo]')].some((i) => i.complete && i.naturalWidth === 24)", timeout=10000)
+    page.goto(srv.base + "#piano")
+    expect(page.locator(".meal[data-meal='cena'] .pitem")).to_contain_text("Ricetta 7", timeout=10000)
+
+    # a bad file changes nothing; a good one over existing data asks first
+    bad = pathlib.Path(tempfile.mkdtemp()) / "rotto.json"
+    bad.write_text("{non json")
+    page.goto(srv.base + "#impostazioni")
+    page.set_input_files("#set-restore", str(bad))
+    expect(page.locator("#set-backup-out")).to_contain_text("non è un backup di Mestolo")
+    page.set_input_files("#set-restore", str(file))
+    expect(page.locator(".sheet-q")).to_contain_text("sostituisce tutte le ricette")
+    page.click(".sheet-actions [data-act='confirm-ok']")
+    expect(page.locator("#set-backup-out")).to_contain_text("Ripristinate 100 ricette", timeout=20000)
+    page.goto(srv.base + "#ricette")
+    expect(page.locator("#count")).to_contain_text("100", timeout=10000)
+    ctx.close()
+
+    # the weekly reminder
+    ctx, page = new_page(browser)
+    open_controlled(page, srv.base)
+    seed(page, "rnag", "Pasta veloce")
+    page.evaluate("localStorage.setItem('mestolo-last-backup', String(Date.now() - 8 * 86400000))")
+    page.reload()
+    expect(page.locator("#backup-nag")).to_contain_text("Ultimo backup: 8 giorni fa", timeout=10000)
+    ctx.close()
+    srv.close()
+
+
+TASKS = {"install": task_install, "offline": task_offline, "update": task_update, "backup": task_backup}
 
 
 def main():

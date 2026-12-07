@@ -47,7 +47,7 @@
     query: "", course: "", favOnly: false, servings: {}, group: "reparto",
     can: { write: true, ai: false, images: null, photos: false },
   };
-  let db = null, sample = null, assets = null, user = null, settings = null;
+  let db = null, sample = null, assets = null, user = null, settings = null, backup = null;
   const rec = (id) => state.recipes.get(id);
   const sortedRecipes = () => Array.from(state.recipes.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
@@ -226,7 +226,7 @@
       '<label class="search">' + icon("search") +
       '<input id="search" type="search" aria-label="Cerca ricette" placeholder="Cerca ricette, ingredienti, autori" autocomplete="off" enterkeyhint="search" value="' + esc(state.query) + '"></label>' +
       (state.can.write ? "" : '<p class="ro-note">Sola lettura: puoi consultare le ricette ma non modificarle.</p>') +
-      '</div></header><div class="wrap"><div class="chips" id="chips"></div><section class="grid" id="grid"></section></div>';
+      '</div></header><div class="wrap"><div id="backup-nag"></div><div class="chips" id="chips"></div><section class="grid" id="grid"></section></div>';
     $("#search").addEventListener("input", (e) => {
       state.query = e.target.value;
       renderGrid();
@@ -239,6 +239,7 @@
     if (!grid) return;
     const all = sortedRecipes();
     $("#count").textContent = state.loaded ? (all.length === 1 ? "1 ricetta" : all.length + " ricette") : "";
+    $("#backup-nag").innerHTML = state.loaded ? nagHTML() : "";
     const present = L.COURSES.filter((c) => all.some((r) => r.course === c));
     if (state.course && !present.includes(state.course)) state.course = "";
     if (state.favOnly && !all.some((r) => r.favorite)) state.favOnly = false;
@@ -634,8 +635,17 @@
       '<datalist id="set-models"><option value="gemini-flash-lite-latest"><option value="gemini-flash-latest"></datalist>' +
       '<div class="set-actions"><button class="btn" data-act="settings-save">' + icon("check") + 'Salva</button><button class="btn primary" data-act="key-test">Prova la chiave</button></div>' +
       '<p id="set-out" class="hint" role="status"></p></section>' +
+      (backup
+        ? '<section class="sec"><h2>Backup</h2><p id="set-backup">' + esc(lastBackupText()) + "</p>" +
+          '<p class="hint">Il file contiene ricette, piani, spesa e foto, non la chiave. Salvalo su Drive dal menu che si apre.</p>' +
+          '<div class="set-actions"><button class="btn primary" data-act="backup-export">Esporta backup</button>' +
+          '<label class="btn">Ripristina backup<input id="set-restore" type="file" accept=".json,application/json" class="sr"></label></div>' +
+          '<p id="set-backup-out" class="hint" role="status"></p></section>'
+        : "") +
       '<section class="sec"><h2>App</h2><p id="set-version">Versione ' + esc(window.MESTOLO_VERSION || "di sviluppo") + "</p>" +
       '<p id="set-storage" class="hint">Archiviazione protetta: controllo…</p></section></div></div>';
+    const picker = $("#set-restore");
+    if (picker) picker.addEventListener("change", (e) => restoreBackup(e.target.files && e.target.files[0]));
     const storage = navigator.storage && navigator.storage.persisted ? navigator.storage.persisted() : Promise.resolve(false);
     storage.then(
       (yes) => {
@@ -645,6 +655,87 @@
       () => {}
     );
   }
+  // ---------- backup: one file with everything, a reminder after a week ----------
+  const BACKUP_KEY = "mestolo-last-backup";
+  function lastBackupDays() {
+    let t = 0;
+    try {
+      t = Number(localStorage.getItem(BACKUP_KEY)) || 0;
+    } catch (e) {
+      t = 0;
+    }
+    return t ? Math.floor((Date.now() - t) / 86400000) : null;
+  }
+  function lastBackupText() {
+    const d = lastBackupDays();
+    return "Ultimo backup: " + (d == null ? "mai" : d === 0 ? "oggi" : d === 1 ? "ieri" : d + " giorni fa");
+  }
+  function nagHTML() {
+    const d = lastBackupDays();
+    if (!backup || !state.can.write || !state.recipes.size || (d != null && d < 7)) return "";
+    return '<div class="nag"><span>' + esc(lastBackupText()) + '</span><button type="button" class="btn sm" data-act="backup-export">Esporta</button></div>';
+  }
+  async function exportBackup() {
+    if (!backup) return;
+    const out = $("#set-backup-out");
+    if (out) out.textContent = "Preparo il file…";
+    try {
+      const b = await backup.export();
+      const file = new File([b.blob], b.name, { type: "application/json" });
+      let shared = false;
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: b.name });
+          shared = true;
+        } catch (e) {
+          if (e && e.name === "AbortError") {
+            if (out) out.textContent = "Backup annullato.";
+            return;
+          }
+        }
+      }
+      if (!shared) {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(b.blob);
+        a.download = b.name;
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      }
+      try {
+        localStorage.setItem(BACKUP_KEY, String(Date.now()));
+      } catch (e) {
+        /* the reminder will simply come back */
+      }
+      if (out) out.textContent = "Backup pronto: " + b.name + ".";
+      const last = $("#set-backup");
+      if (last) last.textContent = lastBackupText();
+      const nag = $("#backup-nag");
+      if (nag) nag.innerHTML = nagHTML();
+    } catch (e) {
+      if (out) out.textContent = "Non sono riuscito a preparare il backup.";
+      else toast("Non sono riuscito a preparare il backup.");
+    }
+  }
+  async function restoreBackup(file) {
+    const out = $("#set-backup-out");
+    const picker = $("#set-restore");
+    if (!file || !backup) return;
+    const text = await file.text();
+    if (picker) picker.value = "";
+    const v = backup.validate(text);
+    if (!v.ok) return (out.textContent = v.error);
+    if (state.recipes.size && !(await confirmSheet("Il ripristino sostituisce tutte le ricette di questo telefono con quelle del backup.", "Ripristina"))) return;
+    out.textContent = "Ripristino…";
+    try {
+      const n = await backup.restore(text);
+      out.textContent = "Ripristinate " + n.recipes + " ricette e " + n.photos + " foto.";
+    } catch (e) {
+      out.textContent = (e && e.message) || "Il ripristino non è riuscito: i dati del telefono sono rimasti come prima.";
+    }
+  }
+
   function saveSettings(announce) {
     if (!settings) return;
     settings.set({ key: $("#set-key").value.trim(), model: $("#set-model").value.trim() });
@@ -1249,6 +1340,7 @@
   // ---------- actions ----------
   const ACTIONS = {
     "settings-save": () => saveSettings(true),
+    "backup-export": () => exportBackup(),
     "key-test": () => testKey(),
     "close-sheet": () => closeSheet(),
     "confirm-ok": () => closeSheet(true),
@@ -1496,12 +1588,13 @@
       state.mode = "noruntime";
       return mount();
     }
-    const got = await Promise.all(["db", "sample", "assets", "user", "settings"].map((n) => Promise.resolve(c.use(n)).catch(() => null)));
+    const got = await Promise.all(["db", "sample", "assets", "user", "settings", "backup"].map((n) => Promise.resolve(c.use(n)).catch(() => null)));
     db = got[0];
     sample = got[1];
     assets = got[2];
     user = got[3];
     settings = got[4];
+    backup = got[5];
     if (!db) {
       state.mode = "signedout";
       return mount();

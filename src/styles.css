@@ -95,6 +95,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 .settings{display:grid;gap:18px;padding:18px 0 32px}
 .settings .sec{display:grid;gap:14px}
 .set-actions{display:flex;gap:10px;flex-wrap:wrap}
+.nag{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 0;padding:10px 12px 10px 14px;border-radius:14px;background:var(--surface);font-weight:600}
+.btn.sm{min-height:36px;padding:6px 14px}
 .band{background:var(--sec-band);color:var(--sec-on);padding-block:2px 20px}
 .band h1{font-size:clamp(30px,8vw,42px);font-weight:800;letter-spacing:-.03em}
 .band-sub{margin-top:8px;max-width:52ch;opacity:.92}

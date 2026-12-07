@@ -135,7 +135,13 @@
       return recs.map((r) => ({ path: r.path, data: clone(r.data) }));
     }
 
-    return { doc: docRef, collection: colRef, allDocs: allDocs, idb: idb };
+    // After a change made outside doc() (a restored backup), every listener reads its data again.
+    function refresh() {
+      for (const [path, set] of docListeners) for (const l of set) fireDoc(path, l);
+      for (const [path, set] of colListeners) for (const l of set) fireCol(path, l);
+    }
+
+    return { doc: docRef, collection: colRef, allDocs: allDocs, refresh: refresh, idb: idb };
   }
 
   window.MestoloDB = { open: open };

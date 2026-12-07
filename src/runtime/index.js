@@ -12,6 +12,11 @@
     assets: async () => window.MestoloAssets.create(await openStore()),
     sample: async () => window.MestoloGemini.create(window.MestoloSettings),
     settings: async () => window.MestoloSettings,
+    backup: async () => ({
+      export: async () => ({ blob: await window.MestoloBackup.exportAll(await openStore()), name: window.MestoloBackup.fileName() }),
+      restore: async (text) => window.MestoloBackup.restore(await openStore(), text),
+      validate: (text) => window.MestoloBackup.validate(text),
+    }),
     user: async () => user,
   };
   window.MestoloRuntime = {
