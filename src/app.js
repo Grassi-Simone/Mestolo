@@ -639,7 +639,7 @@
         ? '<section class="sec"><h2>Backup</h2><p id="set-backup">' + esc(lastBackupText()) + "</p>" +
           '<p class="hint">Il file contiene ricette, piani, spesa e foto, non la chiave. Salvalo su Drive dal menu che si apre.</p>' +
           '<div class="set-actions"><button class="btn primary" data-act="backup-export">Esporta backup</button>' +
-          '<label class="btn">Ripristina backup<input id="set-restore" type="file" accept=".json,application/json" class="sr"></label></div>' +
+          '<label class="btn">Ripristina backup<input id="set-restore" type="file" accept=".json,.txt,application/json,text/plain" class="sr"></label></div>' +
           '<p id="set-backup-out" class="hint" role="status"></p></section>'
         : "") +
       '<section class="sec"><h2>App</h2><p id="set-version">Versione ' + esc(window.MESTOLO_VERSION || "di sviluppo") + "</p>" +
@@ -678,18 +678,21 @@
   async function exportBackup() {
     if (!backup) return;
     const out = $("#set-backup-out");
+    const say = (msg) => (out ? (out.textContent = msg) : toast(msg));
     if (out) out.textContent = "Preparo il file…";
     try {
       const b = await backup.export();
-      const file = new File([b.blob], b.name, { type: "application/json" });
+      // Chrome shares only some file types: plain text yes, JSON no. The content is the same JSON.
+      const shareName = b.name.replace(/\.json$/, ".txt");
+      const file = new File([b.blob], shareName, { type: "text/plain" });
       let shared = false;
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
-          await navigator.share({ files: [file], title: b.name });
+          await navigator.share({ files: [file], title: shareName });
           shared = true;
         } catch (e) {
           if (e && e.name === "AbortError") {
-            if (out) out.textContent = "Backup annullato.";
+            say("Backup annullato.");
             return;
           }
         }
@@ -708,7 +711,7 @@
       } catch (e) {
         /* the reminder will simply come back */
       }
-      if (out) out.textContent = "Backup pronto: " + b.name + ".";
+      say(shared ? "Backup condiviso: " + shareName + "." : "Il backup è in Download: " + b.name + ". Da lì puoi caricarlo su Drive.");
       const last = $("#set-backup");
       if (last) last.textContent = lastBackupText();
       const nag = $("#backup-nag");

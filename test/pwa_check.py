@@ -195,7 +195,53 @@ def task_backup(browser):
     srv.close()
 
 
-TASKS = {"install": task_install, "offline": task_offline, "update": task_update, "backup": task_backup}
+# Chrome shares only some file types (a .txt of type text/plain yes, a .json no): this stand-in follows that rule.
+SHARE_STUB = """
+  navigator.canShare = (d) => !!(d && d.files && d.files.every((f) => /\\.(txt|text)$/.test(f.name) && f.type === "text/plain"));
+  navigator.share = async (d) => {
+    if (window.__shareFails) throw new DOMException("Permission denied", "NotAllowedError");
+    window.__shared = await Promise.all(d.files.map(async (f) => ({name: f.name, type: f.type, text: await f.text()})));
+  };
+"""
+
+
+def task_share(browser):
+    srv = Server(DIST)
+    ctx, page = new_page(browser)
+    page.add_init_script(SHARE_STUB)
+    open_controlled(page, srv.base)
+    seed(page, "rcond1", "Pasta da condividere")
+    seed(page, "rcond2", "Torta da condividere")
+    page.goto(srv.base + "#impostazioni")
+    page.reload()
+    page.click("[data-act='backup-export']")
+    page.wait_for_function("!!window.__shared", timeout=10000)
+    shared = page.evaluate("window.__shared")
+    assert len(shared) == 1 and shared[0]["type"] == "text/plain", [(s["name"], s["type"]) for s in shared]
+    assert re.match(r"mestolo-backup-\d{4}-\d{2}-\d{2}\.txt$", shared[0]["name"]), shared[0]["name"]
+    assert json.loads(shared[0]["text"])["format"] == "mestolo-backup"
+    expect(page.locator("#set-backup")).to_contain_text("Ultimo backup: oggi")
+
+    # the restore picker takes the shared .txt back (Android lists only the files it accepts)
+    accept = page.get_attribute("#set-restore", "accept")
+    assert ".txt" in accept and "text/plain" in accept, accept
+    file = pathlib.Path(tempfile.mkdtemp()) / shared[0]["name"]
+    file.write_text(shared[0]["text"])
+    page.set_input_files("#set-restore", str(file))
+    page.click(".sheet-actions [data-act='confirm-ok']")
+    expect(page.locator("#set-backup-out")).to_contain_text("Ripristinate 2 ricette", timeout=10000)
+
+    # when Chrome refuses the share (too long after the tap), the file goes to Download and the app says so
+    page.evaluate("window.__shareFails = true")
+    with page.expect_download() as dl:
+        page.click("[data-act='backup-export']")
+    assert dl.value.suggested_filename.endswith(".json"), dl.value.suggested_filename
+    expect(page.locator("#set-backup-out")).to_contain_text("Download")
+    ctx.close()
+    srv.close()
+
+
+TASKS = {"install": task_install, "offline": task_offline, "update": task_update, "backup": task_backup, "share": task_share}
 
 
 def main():
