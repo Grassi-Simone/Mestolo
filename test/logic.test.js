@@ -440,3 +440,10 @@ test("computeNutrition pairs a repeated ingredient with its own row, in order", 
   // 10 g + 100 g of butter and 200 g of flour, not 100 g + 100 g of butter
   assert.equal(L.computeNutrition(ings, raw, 1).kcal, 1517);
 });
+
+test("normalizeRecipe keeps a macro of zero, as a number or as the editor's text", () => {
+  const want = { kcal: 300, protein: 25, carbs: 0, fat: 20 };
+  assert.deepEqual(L.normalizeRecipe({ title: "Bistecca", nutrition: { kcal: 300, protein: 25, carbs: 0, fat: 20 } }, 1).nutrition, want);
+  assert.deepEqual(L.normalizeRecipe({ title: "Bistecca", nutrition: { kcal: "300", protein: "25", carbs: "0", fat: "20" } }, 1).nutrition, want);
+  assert.equal(L.normalizeRecipe({ title: "Bistecca", nutrition: { kcal: "", protein: "", carbs: "", fat: "" } }, 1).nutrition, null);
+});

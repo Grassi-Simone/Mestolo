@@ -291,10 +291,14 @@
       .slice(0, 60);
   }
 
+  // A macro of 0 is a real value (no carbs in a steak), unlike a dose of 0.
+  const ZERO = /^\s*0+(?:[.,]0+)?\s*(?:g|kcal)?\s*$/i;
+
   function normNutrition(raw) {
     if (!raw || typeof raw !== "object") return null;
     const num = (...keys) => {
       for (const k of keys) {
+        if (raw[k] === 0 || (typeof raw[k] === "string" && ZERO.test(raw[k]))) return 0;
         const n = parseNum(raw[k]);
         if (n != null) return Math.round(n);
       }

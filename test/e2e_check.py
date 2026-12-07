@@ -26,9 +26,9 @@ RECIPE = {
     "title": "Vellutata di zucca", "author": "Chef Pinco", "course": "Primo", "servings": 2, "prepMin": 15, "cookMin": 30,
     "ingredients": [
         {"qty": 500, "unit": "g", "name": "zucca", "note": "a cubetti", "aisle": "Frutta e verdura", "group": "",
-         "grams": 10, "eaten": 1, "per100": {"kcal": 26, "protein": 1, "carbs": 6.5, "fat": 0.1}},
+         "grams": 10, "eaten": 1, "per100": {"kcal": 26, "protein": 0, "carbs": 6.5, "fat": 0.1}},
         {"qty": 1, "unit": "", "name": "cipolla", "note": "", "aisle": "Frutta e verdura", "group": "",
-         "grams": 100, "eaten": 1, "per100": {"kcal": 40, "protein": 1.1, "carbs": 9, "fat": 0.1}},
+         "grams": 100, "eaten": 1, "per100": {"kcal": 40, "protein": 0, "carbs": 9, "fat": 0.1}},
         {"qty": 2, "unit": "cucchiaio", "name": "olio extravergine", "note": "", "aisle": "Dispensa", "group": "",
          "grams": 20, "eaten": 1, "per100": {"kcal": 884, "protein": 0, "carbs": 0, "fat": 100}},
     ],
@@ -109,6 +109,9 @@ def task_flow(browser, base):
     expect(page.locator("#ed-photo img[data-photo]")).to_have_count(1, timeout=5000)
     page.click("[data-act='save']")
     expect(page.locator("h1.r-title")).to_have_text("Vellutata di zucca", timeout=5000)
+    # editing keeps the calculated values, a zero included (no protein in this test recipe)
+    expect(page.locator(".nutri")).to_contain_text("calcolate dagli ingredienti")
+    expect(page.locator(".nutri .macro", has_text="Proteine")).to_contain_text("0 g")
     page.reload()
     img = page.locator("img[data-photo]").first
     expect(img).to_be_visible(timeout=8000)
