@@ -1,1 +1,12 @@
-{ "type": "module" }
+{
+  "name": "mestolo-ponte",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/ponte.test.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.0"
+  }
+}
