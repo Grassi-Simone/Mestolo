@@ -374,3 +374,53 @@ test("buildTranscribePrompt derives cookMin from the times in the steps", () => 
   assert.ok(p.includes("null solo se la ricetta non prevede cottura"));
   assert.ok(!p.includes("null se non si capiscono"));
 });
+
+test("computeNutrition counts only the part that is eaten (cauliflower nuggets, 7 December)", () => {
+  const ings = [
+    { qty: 150, unit: "g", name: "farina" },
+    { qty: 500, unit: "g", name: "cavolfiore" },
+    { qty: 150, unit: "ml", name: "acqua" },
+    { qty: null, unit: "", name: "cornflakes" },
+    { qty: 10, unit: "g", name: "olio di semi spray" },
+    { qty: 1, unit: "pizzico", name: "sale fino" },
+  ];
+  const raw = [
+    { name: "farina", grams: 150, per100: { kcal: 364, protein: 10, carbs: 76, fat: 1 } },
+    { name: "Cavolfiore", grams: 500, per100: { kcal: 25, protein: 1.9, carbs: 5, fat: 0.3 } },
+    { name: "acqua", grams: 150, per100: { kcal: 0, protein: 0, carbs: 0, fat: 0 } },
+    { name: "cornflakes", grams: 100, eaten: 0.7, per100: { kcal: 357, protein: 7, carbs: 84, fat: 0.9 } },
+    { name: "olio di semi spray", grams: 10, per100: { kcal: 900, protein: 0, carbs: 0, fat: 100 } },
+    { name: "sale fino", grams: 1, per100: { kcal: 0 } },
+  ];
+  assert.deepEqual(L.computeNutrition(ings, raw, 4), { kcal: 253, protein: 7, carbs: 49, fat: 3 });
+});
+
+test("computeNutrition takes metric doses from the recipe, not from Gemini's grams", () => {
+  const ings = [{ qty: 500, unit: "g", name: "zucca" }, { qty: 0.25, unit: "l", name: "latte" }];
+  const raw = [{ name: "zucca", grams: 10, per100: { kcal: 26 } }, { name: "latte", grams: 500, per100: { kcal: 64 } }];
+  assert.equal(L.computeNutrition(ings, raw, 1).kcal, 290);
+});
+
+test("computeNutrition gives up when an ingredient has no values or no weight", () => {
+  assert.equal(L.computeNutrition([{ qty: 100, unit: "g", name: "farina" }], [{ name: "farina", grams: 100 }], 2), null);
+  assert.equal(L.computeNutrition([{ qty: 2, unit: "", name: "uova" }], [{ name: "uova", per100: { kcal: 128 } }], 2), null);
+  assert.equal(L.computeNutrition([], [], 2), null);
+});
+
+test("computeNutrition keeps the eaten share between 0 and 1", () => {
+  const ing = [{ qty: 100, unit: "g", name: "olio" }];
+  assert.equal(L.computeNutrition(ing, [{ name: "olio", eaten: 1.5, per100: { kcal: 900 } }], 1).kcal, 900);
+  assert.equal(L.computeNutrition(ing, [{ name: "olio", eaten: -1, per100: { kcal: 900 } }], 1).kcal, 0);
+});
+
+test("normalizeRecipe keeps the source of the calories", () => {
+  assert.equal(L.normalizeRecipe({ nutritionSource: "calcolate" }, 1).nutritionSource, "calcolate");
+  assert.equal(L.normalizeRecipe({ nutritionSource: "manuale" }, 1).nutritionSource, "manuale");
+  assert.equal(L.normalizeRecipe({ nutritionSource: "boh" }, 1).nutritionSource, "stima");
+  assert.equal(L.normalizeRecipe({}, 1).nutritionSource, "stima");
+});
+
+test("buildTranscribePrompt asks for each ingredient's weight, eaten share and values per 100 g", () => {
+  const p = L.buildTranscribePrompt("x", 0);
+  for (const w of ['"grams"', '"eaten"', '"per100"']) assert.ok(p.includes(w), w);
+});

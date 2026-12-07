@@ -6,6 +6,7 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ESC[c]);
   // Photos live in the phone's database; the service worker serves them at this path, relative to the app.
   const photoSrc = (id) => "_blob/" + id;
+  const NUTRI_LABEL = { sito: "indicate dal sito", calcolate: "calcolate dagli ingredienti", stima: "stima di Gemini", manuale: "inserite a mano" };
   const icon = (id, cls) => '<svg class="ic ' + (cls || "") + '" aria-hidden="true"><use href="#i-' + id + '"/></svg>';
   const fmtInt = (n) => new Intl.NumberFormat("it-IT").format(Math.round(n));
   const mins = (m) => (m >= 60 ? Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : "") : m + " min");
@@ -336,7 +337,7 @@
       const parts = [["Proteine", n.protein, 4], ["Carboidrati", n.carbs, 4], ["Grassi", n.fat, 9]];
       const tot = parts.reduce((s, p) => s + (p[1] || 0) * p[2], 0) || 1;
       nutri =
-        '<section class="sec nutri"><h2>Per porzione <small>stima di Gemini</small></h2>' +
+        '<section class="sec nutri"><h2>Per porzione <small>' + esc(NUTRI_LABEL[r.nutritionSource] || NUTRI_LABEL.stima) + "</small></h2>" +
         (n.kcal ? '<p class="kcal">' + fmtInt(n.kcal) + "<span>kcal</span></p>" : "") +
         parts
           .filter((p) => p[1] != null)
@@ -568,6 +569,8 @@
       }),
       now
     );
+    const sameNutri = JSON.stringify(r.nutrition) === JSON.stringify(old ? old.nutrition || null : null);
+    r.nutritionSource = sameNutri && old ? old.nutritionSource || "stima" : "manuale";
     delete r.id;
     btn.disabled = true;
     state.recipes.set(id, sane(id, r));
@@ -834,6 +837,10 @@
       const source = text && images.length ? "testo+screenshot" : images.length ? "screenshot" : "testo";
       const typed = ($("#imp-author") || { value: "" }).value.trim();
       const r = L.normalizeRecipe(Object.assign({}, out, { author: typed || out.author, source: source, sourceText: text, favorite: false, photoId: null, createdAt: now }), now);
+      const rawIngs = [].concat(Array.isArray(out.ingredients) ? out.ingredients : [], Array.isArray(out.ingredientGroups) ? out.ingredientGroups : []);
+      const calc = L.computeNutrition(r.ingredients, rawIngs, r.servings);
+      if (calc) r.nutrition = calc;
+      r.nutritionSource = calc ? "calcolate" : "stima";
       delete r.id;
       if (!r.ingredients.length && !r.steps.length) throw { code: "empty_recipe" };
       const id = L.newId("r");

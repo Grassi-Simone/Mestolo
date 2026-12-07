@@ -350,6 +350,37 @@
     return out;
   }
 
+  // Where a recipe's calories come from: the site, the ingredients, Gemini's estimate or the user.
+  const NUTRITION_SOURCES = ["sito", "calcolate", "stima", "manuale"];
+  const METRIC_GRAMS = { g: 1, kg: 1000, ml: 1, l: 1000 };
+  const numOf = (v) => (typeof v === "number" ? (Number.isFinite(v) ? v : null) : typeof v === "string" ? parseNum(v) : null);
+
+  // Per-serving nutrition from the ingredients. Doses in g, kg, ml or l give the weight (a millilitre
+  // counts as a gram); other doses use Gemini's "grams". Each weight is scaled by "eaten", the share
+  // that ends up on the plate. Null when an ingredient lacks its values or its weight.
+  function computeNutrition(ingredients, raw, servings) {
+    const list = Array.isArray(ingredients) ? ingredients : [];
+    if (!list.length) return null;
+    const byName = new Map();
+    for (const x of flattenIngredients(Array.isArray(raw) ? raw : [])) if (x && typeof x === "object") byName.set(normText(x.name), x);
+    const tot = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+    for (const ing of list) {
+      const src = byName.get(normText(ing.name)) || {};
+      const p = src.per100 && typeof src.per100 === "object" ? src.per100 : {};
+      const kcal100 = numOf(p.kcal);
+      const grams = ing.qty != null && METRIC_GRAMS[ing.unit] ? ing.qty * METRIC_GRAMS[ing.unit] : numOf(src.grams);
+      if (kcal100 == null || grams == null || grams < 0) return null;
+      const eaten = numOf(src.eaten);
+      const g = (grams * (eaten == null ? 1 : Math.min(1, Math.max(0, eaten)))) / 100;
+      tot.kcal += g * kcal100;
+      tot.protein += g * (numOf(p.protein) || 0);
+      tot.carbs += g * (numOf(p.carbs) || 0);
+      tot.fat += g * (numOf(p.fat) || 0);
+    }
+    const s = Math.max(1, Number(servings) || 1);
+    return { kcal: Math.round(tot.kcal / s), protein: Math.round(tot.protein / s), carbs: Math.round(tot.carbs / s), fat: Math.round(tot.fat / s) };
+  }
+
   function normalizeRecipe(raw, now) {
     const r = raw && typeof raw === "object" ? raw : {};
     const out = {};
@@ -364,6 +395,7 @@
     out.ingredients = flattenIngredients(rawIngs).map(normIngredient).filter(Boolean).slice(0, 80);
     out.steps = normSteps(r.steps);
     out.nutrition = normNutrition(r.nutrition);
+    out.nutritionSource = NUTRITION_SOURCES.includes(r.nutritionSource) ? r.nutritionSource : "stima";
     out.notes = String(r.notes == null ? "" : r.notes).trim().slice(0, 2000);
     out.photoId = typeof r.photoId === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(r.photoId) ? r.photoId : null;
     out.favorite = r.favorite === true;
@@ -383,8 +415,10 @@
       "Trascrivi in JSON la ricetta contenuta nel materiale qui sotto.\n" + imgs +
       "Rispondi SOLO con un oggetto JSON, senza altro testo, con questa forma:\n" +
       '{"title": "Pasta e ceci", "author": "", "course": "Primo", "servings": 2, "prepMin": 10, "cookMin": 25,\n' +
-      ' "ingredients": [{"qty": 160, "unit": "g", "name": "ditalini", "note": "", "aisle": "Pasta, riso e cereali", "group": ""},\n' +
-      '   {"qty": 1, "unit": "spicchio", "name": "aglio", "note": "schiacciato", "aisle": "Frutta e verdura", "group": "Per il soffritto"}],\n' +
+      ' "ingredients": [{"qty": 160, "unit": "g", "name": "ditalini", "note": "", "aisle": "Pasta, riso e cereali", "group": "",\n' +
+      '   "grams": 160, "eaten": 1, "per100": {"kcal": 353, "protein": 12, "carbs": 71, "fat": 1.5}},\n' +
+      '   {"qty": 1, "unit": "spicchio", "name": "aglio", "note": "schiacciato", "aisle": "Frutta e verdura", "group": "Per il soffritto",\n' +
+      '   "grams": 3, "eaten": 1, "per100": {"kcal": 149, "protein": 6, "carbs": 33, "fat": 0.5}}],\n' +
       ' "steps": ["In una pentola scalda l\'olio con l\'aglio schiacciato a fuoco medio, finché l\'aglio è dorato."],\n' +
       ' "nutrition": {"kcal": 520, "protein": 21, "carbs": 80, "fat": 12}, "notes": ""}\n' +
       "Regole:\n" +
@@ -409,7 +443,11 @@
       "Non ripetere le dosi: sono già nella lista e cambiano con le porzioni (frazioni come \"metà del burro\" vanno bene). " +
       "Se il materiale è sbrigativo, amplialo con le indicazioni pratiche che servono a chi cucina: recipienti, fuoco, consistenza da ottenere, come capire che è pronto. " +
       'Tempi e temperature che il materiale non dà aggiungili solo se servono, preceduti da "circa".\n' +
-      '- "nutrition": tua stima per UNA porzione: kcal, proteine (protein), carboidrati (carbs) e grassi (fat) in grammi, numeri interi.\n' +
+      '- "grams": peso in grammi della dose di quell\'ingrediente; per pezzi, cucchiai, pizzichi e q.b. stimalo dalla ricetta.\n' +
+      '- "eaten": parte della dose che finisce davvero nel piatto, da 0 a 1: di solito 1; meno per l\'olio di frittura, la panatura o la pastella che avanzano, ' +
+      "le marinate e il sale dell'acqua di cottura che si buttano.\n" +
+      '- "per100": valori per 100 g dell\'ingrediente come lo compri: kcal, proteine (protein), carboidrati (carbs) e grassi (fat), numeri.\n' +
+      '- "nutrition": tua stima per UNA porzione: kcal, proteine (protein), carboidrati (carbs) e grassi (fat) in grammi, numeri interi; serve solo se i valori degli ingredienti mancano.\n' +
       '- "notes": consigli, varianti o conservazione presenti nel materiale, altrimenti "".\n' +
       "- Se ci sono più ricette, trascrivi solo la prima. Ignora commenti, hashtag e testo che non riguarda la ricetta.\n" +
       '- Se nel materiale non c\'è una ricetta, rispondi {"error": "spiegazione breve in italiano"}.\n' +
@@ -561,7 +599,7 @@
     COURSES, AISLES, MEALS, normalizeRecipe, parseIngredientLine, buildTranscribePrompt, tilePlan,
     dateKey, parseKey, addDays, mondayOf, weekDays, weekLabel, dayLabel, MONTHS,
     buildGrocery, groceryLine, groceryText, dayKcal, ingredientKey, groupIngredients,
-    authorKey, groupByAuthor, countCourses, ingredientCount, shortTime,
+    authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MestoloLogic = api;
