@@ -913,7 +913,7 @@
     const msg = {
       cancelled: "Trascrizione fermata.",
       rate_limited: e && e.reason === "usage_limit" ? "Hai finito le trascrizioni gratuite di oggi: riprova domani." : "Troppe richieste ravvicinate. Aspetta un momento e riprova.",
-      busy: "Gemini è sovraccarico: riprova tra qualche minuto.",
+      busy: "Gemini è sovraccarico: riprova tra qualche minuto." + (e && e.status ? " (Errore " + e.status + (e.model ? " con " + e.model : "") + ".)" : ""),
       network: "Non riesco a raggiungere Gemini: controlla la connessione e riprova.",
       image_rejected: "Uno degli screenshot non si legge (formato o dimensioni). Prova con un'altra immagine.",
       refused: "Gemini non ha trascritto questo contenuto. Prova con un altro testo.",
@@ -937,7 +937,12 @@
       const images = imp.files.length && state.can.images ? await screenshotBlobs(imp.files, state.can.images.maxCount) : [];
       if (ctl.signal.aborted) throw { code: "cancelled" };
       setWorking(true, "Gemini sta leggendo la ricetta…", "Di solito bastano pochi secondi.");
-      const o = { modelTier: "default", signal: ctl.signal, onText: () => setWorking(true, "Sto scrivendo la ricetta…") };
+      const o = {
+        modelTier: "default",
+        signal: ctl.signal,
+        onText: () => setWorking(true, "Sto scrivendo la ricetta…"),
+        onRetry: (r) => setWorking(true, "Gemini è molto occupato: riprovo tra poco…", "Tentativo " + (r.attempt + 1) + " di " + r.of + ". Puoi fermarlo quando vuoi."),
+      };
       if (images.length) o.images = images;
       const out = await sample.json(L.buildTranscribePrompt(text, images.length), o);
       if (!out || typeof out !== "object" || Array.isArray(out)) throw { code: "invalid_json" };

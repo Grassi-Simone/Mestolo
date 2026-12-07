@@ -167,7 +167,37 @@ def task_quota(browser, base):
     ctx.close()
 
 
-TASKS = {"flow": task_flow, "quota": task_quota}
+def task_busy(browser, base):
+    calls = []
+
+    def always_503(route):
+        calls.append(1)
+        route.fulfill(status=503, content_type="application/json", body=json.dumps({"error": {"code": 503, "status": "UNAVAILABLE"}}))
+
+    ctx, page = new_page(browser, base, always_503, ignore=("503",))
+    page.clock.install()
+    page.goto(base + "#importa")
+    page.evaluate("localStorage.setItem('gemini-key', 'CHIAVE-DI-PROVA')")
+    page.reload()
+    page.fill("#imp-text", TEXT)
+    page.click("[data-act='transcribe']")
+    # an overloaded Gemini gets 7 tries over about two minutes, and the screen says which one is next
+    for n in range(1, 7):
+        for _ in range(200):
+            if len(calls) >= n:
+                break
+            page.wait_for_timeout(25)
+        if n == 1:
+            expect(page.locator("#work-sub")).to_contain_text("Tentativo 2 di 7")
+        page.clock.run_for(31000)
+    expect(page.locator("#imp-err")).to_contain_text("Gemini è sovraccarico", timeout=8000)
+    expect(page.locator("#imp-err")).to_contain_text("503 con gemini-flash-lite-latest")
+    expect(page.locator("#imp-text")).to_have_value(TEXT)
+    assert len(calls) == 7, calls
+    ctx.close()
+
+
+TASKS = {"flow": task_flow, "quota": task_quota, "busy": task_busy}
 
 
 def main():

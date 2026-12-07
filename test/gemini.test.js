@@ -79,3 +79,24 @@ test("limits allow ten images of the formats Gemini reads", async () => {
   assert.equal(l.images.maxCount, 10);
   assert.deepEqual(l.images.mediaTypes, ["image/jpeg", "image/png", "image/webp"]);
 });
+
+test("json keeps retrying an overloaded Gemini for about two minutes, reporting each retry", async () => {
+  const waits = [];
+  const retries = [];
+  const s = G.create(settings("K"), { fetch: fakeFetch([503, 503, 500, 503, 503, 503, 200], []), sleep: async (ms) => waits.push(ms) });
+  assert.deepEqual(await s.json("Trascrivi", { onRetry: (r) => retries.push([r.attempt, r.of, r.status]) }), recipe);
+  assert.deepEqual(waits, [3000, 8000, 15000, 20000, 25000, 30000]);
+  assert.deepEqual(retries, [[1, 7, 503], [2, 7, 503], [3, 7, 500], [4, 7, 503], [5, 7, 503], [6, 7, 503]]);
+});
+
+test("a Gemini still overloaded after the last retry fails with busy, naming the status and the model", async () => {
+  const s = G.create(settings("K"), { fetch: fakeFetch([503, 503, 503, 503, 503, 503, 503], []), sleep: async () => {} });
+  await assert.rejects(s.json("Trascrivi", {}), { code: "busy", status: 503, model: "gemini-flash-lite-latest", attempts: 7 });
+});
+
+test("the key test does not wait two minutes: it gives up on an overloaded Gemini after the short retries", async () => {
+  const waits = [];
+  const s = G.create(settings("K"), { fetch: fakeFetch([503, 503, 503, 503], []), sleep: async (ms) => waits.push(ms) });
+  await assert.rejects(s.ping(), { code: "busy" });
+  assert.deepEqual(waits, [3000, 8000, 15000]);
+});

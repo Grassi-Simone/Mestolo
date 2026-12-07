@@ -5,6 +5,7 @@
   const API = "https://generativelanguage.googleapis.com/v1beta/models/";
   const RETRY = [429, 500, 503];
   const WAITS = [3000, 8000, 15000];
+  const BUSY_WAITS = [3000, 8000, 15000, 20000, 25000, 30000];
 
   // Images first and the prompt last, as Google suggests for image questions.
   function buildRequest(prompt, images) {
@@ -53,9 +54,12 @@
     const o = opts || {};
     const doFetch = o.fetch || ((url, init) => fetch(url, init));
     const waits = o.waits || WAITS;
+    const busyWaits = o.busyWaits || BUSY_WAITS;
     const sleep = o.sleep || defaultSleep;
 
-    async function call(body, signal) {
+    // An overloaded Gemini (500, 503) often answers a later try: transcriptions keep trying for about
+    // two minutes; the key test and the quota (429) keep the short waits.
+    async function call(body, signal, patient, onRetry) {
       const s = settings.get();
       if (!s.key) throw { code: "no_key" };
       for (let attempt = 0; ; attempt++) {
@@ -74,11 +78,16 @@
         }
         const data = await res.json().catch(() => null);
         if (res.ok) return data;
-        if (RETRY.includes(res.status) && attempt < waits.length) {
-          await sleep(waits[attempt], signal);
+        const busy = res.status === 500 || res.status === 503;
+        const plan = busy && patient ? busyWaits : waits;
+        if (RETRY.includes(res.status) && attempt < plan.length) {
+          if (onRetry) onRetry({ attempt: attempt + 1, of: plan.length + 1, status: res.status });
+          await sleep(plan[attempt], signal);
           continue;
         }
-        throw Object.assign(errorFor(res.status, data), { attempts: attempt + 1 });
+        const err = Object.assign(errorFor(res.status, data), { attempts: attempt + 1 });
+        if (busy) Object.assign(err, { status: res.status, model: s.model });
+        throw err;
       }
     }
 
@@ -87,7 +96,7 @@
       const op = options || {};
       const images = [];
       for (const b of op.images || []) images.push({ mime: b.type || "image/jpeg", base64: await blobToBase64(b) });
-      const data = await call(buildRequest(prompt, images), op.signal);
+      const data = await call(buildRequest(prompt, images), op.signal, true, op.onRetry);
       if (op.onText) op.onText({ text: "", delta: "" });
       return parseResponse(data);
     };
