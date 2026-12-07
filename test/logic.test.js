@@ -424,3 +424,19 @@ test("buildTranscribePrompt asks for each ingredient's weight, eaten share and v
   const p = L.buildTranscribePrompt("x", 0);
   for (const w of ['"grams"', '"eaten"', '"per100"']) assert.ok(p.includes(w), w);
 });
+
+test("computeNutrition pairs a repeated ingredient with its own row, in order", () => {
+  const butter = { kcal: 717, protein: 0.9, carbs: 0.1, fat: 81 };
+  const ings = [
+    { qty: 1, unit: "cucchiaio", name: "burro", group: "Per lo stampo" },
+    { qty: 100, unit: "g", name: "burro", group: "Per l'impasto" },
+    { qty: 200, unit: "g", name: "farina", group: "Per l'impasto" },
+  ];
+  const raw = [
+    { name: "burro", grams: 10, per100: butter },
+    { name: "burro", grams: 100, per100: butter },
+    { name: "farina", grams: 200, per100: { kcal: 364, protein: 10, carbs: 76, fat: 1 } },
+  ];
+  // 10 g + 100 g of butter and 200 g of flour, not 100 g + 100 g of butter
+  assert.equal(L.computeNutrition(ings, raw, 1).kcal, 1517);
+});

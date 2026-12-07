@@ -358,14 +358,21 @@
   // Per-serving nutrition from the ingredients. Doses in g, kg, ml or l give the weight (a millilitre
   // counts as a gram); other doses use Gemini's "grams". Each weight is scaled by "eaten", the share
   // that ends up on the plate. Null when an ingredient lacks its values or its weight.
+  // An ingredient listed twice (butter for the tin and for the dough) takes Gemini's rows in order.
   function computeNutrition(ingredients, raw, servings) {
     const list = Array.isArray(ingredients) ? ingredients : [];
     if (!list.length) return null;
     const byName = new Map();
-    for (const x of flattenIngredients(Array.isArray(raw) ? raw : [])) if (x && typeof x === "object") byName.set(normText(x.name), x);
+    for (const x of flattenIngredients(Array.isArray(raw) ? raw : [])) {
+      if (!x || typeof x !== "object") continue;
+      const k = normText(x.name);
+      if (!byName.has(k)) byName.set(k, []);
+      byName.get(k).push(x);
+    }
     const tot = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
     for (const ing of list) {
-      const src = byName.get(normText(ing.name)) || {};
+      const rows = byName.get(normText(ing.name));
+      const src = (rows && (rows.length > 1 ? rows.shift() : rows[0])) || {};
       const p = src.per100 && typeof src.per100 === "object" ? src.per100 : {};
       const kcal100 = numOf(p.kcal);
       const grams = ing.qty != null && METRIC_GRAMS[ing.unit] ? ing.qty * METRIC_GRAMS[ing.unit] : numOf(src.grams);
