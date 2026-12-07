@@ -2,6 +2,8 @@
 // backed by this phone's storage and by Gemini. It also starts the service worker that serves the photos.
 (function () {
   "use strict";
+  // A runtime already in place (the test double of the interface checks) is left alone.
+  if (window.MestoloRuntime) return;
   let store = null;
   const openStore = () => (store = store || window.MestoloDB.open("mestolo"));
   const user = { can: async () => true, isOwner: async () => true, canEdit: async () => true };
