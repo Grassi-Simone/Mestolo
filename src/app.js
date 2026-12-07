@@ -633,7 +633,17 @@
       '<label class="field"><span>Modello</span><input id="set-model" list="set-models" autocomplete="off" spellcheck="false" value="' + esc(cur.model) + '"></label>' +
       '<datalist id="set-models"><option value="gemini-flash-lite-latest"><option value="gemini-flash-latest"></datalist>' +
       '<div class="set-actions"><button class="btn" data-act="settings-save">' + icon("check") + 'Salva</button><button class="btn primary" data-act="key-test">Prova la chiave</button></div>' +
-      '<p id="set-out" class="hint" role="status"></p></section></div></div>';
+      '<p id="set-out" class="hint" role="status"></p></section>' +
+      '<section class="sec"><h2>App</h2><p id="set-version">Versione ' + esc(window.MESTOLO_VERSION || "di sviluppo") + "</p>" +
+      '<p id="set-storage" class="hint">Archiviazione protetta: controllo…</p></section></div></div>';
+    const storage = navigator.storage && navigator.storage.persisted ? navigator.storage.persisted() : Promise.resolve(false);
+    storage.then(
+      (yes) => {
+        const el = $("#set-storage");
+        if (el) el.textContent = yes ? "Archiviazione protetta: sì. Chrome non cancella i dati di Mestolo per fare spazio." : "Archiviazione protetta: no. Se il telefono resta senza spazio Chrome potrebbe cancellare i dati: tieni un backup.";
+      },
+      () => {}
+    );
   }
   function saveSettings(announce) {
     if (!settings) return;
@@ -1467,6 +1477,18 @@
     groceryTimer = 0;
     writeDoc("spesa/" + state.week, { checked: state.grocery.checked, extras: state.grocery.extras });
   }
+
+  // ---------- updates: a new version takes over at once if the app was just opened ----------
+  const openedAt = Date.now();
+  if ("serviceWorker" in navigator) {
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController) return;
+      if (Date.now() - openedAt < 10000 && !editor.mounted) location.reload();
+      else toast("Aggiornamento pronto: si applica alla prossima apertura.");
+    });
+  }
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   async function init() {
     const c = window.MestoloRuntime;

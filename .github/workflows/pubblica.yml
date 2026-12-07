@@ -30,6 +30,7 @@ jobs:
       - run: python test/ui_check.py
       - run: python test/runtime_check.py
       - run: python test/e2e_check.py
+      - run: python test/pwa_check.py
       - if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
