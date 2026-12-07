@@ -1,0 +1,19 @@
+// Mestolo's local runtime: the interface the app had inside Claude (use("db"), use("sample"), …),
+// backed by this phone's storage and by Gemini. It also starts the service worker that serves the photos.
+(function () {
+  "use strict";
+  let store = null;
+  const openStore = () => (store = store || window.MestoloDB.open("mestolo"));
+  const user = { can: async () => true, isOwner: async () => true, canEdit: async () => true };
+  const services = {
+    db: () => openStore(),
+    assets: async () => window.MestoloAssets.create(await openStore()),
+    sample: async () => window.MestoloGemini.create(window.MestoloSettings),
+    settings: async () => window.MestoloSettings,
+    user: async () => user,
+  };
+  window.MestoloRuntime = {
+    use: (name) => (services[name] ? services[name]() : Promise.resolve(null)),
+  };
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+})();
