@@ -347,7 +347,7 @@
         "</section>";
     }
     const made = new Date(r.createdAt || Date.now());
-    const how = { testo: "Trascritta da testo", screenshot: "Trascritta da screenshot", "testo+screenshot": "Trascritta da testo e screenshot" }[r.source] || "Scritta a mano";
+    const how = { testo: "Trascritta da testo", screenshot: "Trascritta da screenshot", "testo+screenshot": "Trascritta da testo e screenshot", claude: "Trascritta con Claude" }[r.source] || "Scritta a mano";
     view.innerHTML =
       '<article class="detail"><div class="hero-wrap">' + picHTML(r, "hero") +
       '<div class="hero-bar"><button class="icon-btn" data-act="back" aria-label="Torna alle ricette">' + icon("back") + "</button>" +
@@ -893,6 +893,8 @@
   }
 
   const AI_OFF = ["not_granted", "sampling_disabled", "not_declared", "capability_disabled", "capability_removed"];
+  // When Gemini cannot transcribe, Claude can: the recipe it writes is pasted here (see readyRecipe).
+  const ORCLAUDE = " Intanto puoi trascriverla con Claude e incollare qui la sua risposta.";
   function importError(e) {
     const code = e && e.code;
     if (AI_OFF.includes(code)) {
@@ -912,8 +914,8 @@
     if (code === "bad_key") return impErr("La chiave di Gemini non è valida: controllala nelle Impostazioni.", true);
     const msg = {
       cancelled: "Trascrizione fermata.",
-      rate_limited: e && e.reason === "usage_limit" ? "Hai finito le trascrizioni gratuite di oggi: riprova domani." : "Troppe richieste ravvicinate. Aspetta un momento e riprova.",
-      busy: "Gemini è sovraccarico: riprova tra qualche minuto." + (e && e.status ? " (Errore " + e.status + (e.model ? " con " + e.model : "") + ".)" : ""),
+      rate_limited: e && e.reason === "usage_limit" ? "Hai finito le trascrizioni gratuite di oggi: riprova domani." + ORCLAUDE : "Troppe richieste ravvicinate. Aspetta un momento e riprova.",
+      busy: "Gemini è sovraccarico: riprova tra qualche minuto." + (e && e.status ? " (Errore " + e.status + (e.model ? " con " + e.model : "") + ".)" : "") + ORCLAUDE,
       network: "Non riesco a raggiungere Gemini: controlla la connessione e riprova.",
       image_rejected: "Uno degli screenshot non si legge (formato o dimensioni). Prova con un'altra immagine.",
       refused: "Gemini non ha trascritto questo contenuto. Prova con un altro testo.",
@@ -934,26 +936,32 @@
     const ctl = (imp.ctl = new AbortController());
     setWorking(true, "Preparo il materiale…");
     try {
-      const images = imp.files.length && state.can.images ? await screenshotBlobs(imp.files, state.can.images.maxCount) : [];
-      if (ctl.signal.aborted) throw { code: "cancelled" };
-      setWorking(true, "Gemini sta leggendo la ricetta…", "Di solito bastano pochi secondi.");
-      const o = {
-        modelTier: "default",
-        signal: ctl.signal,
-        onText: () => setWorking(true, "Sto scrivendo la ricetta…"),
-        onRetry: (r) => setWorking(true, "Gemini è molto occupato: riprovo tra poco…", "Tentativo " + (r.attempt + 1) + " di " + r.of + ". Puoi fermarlo quando vuoi."),
-      };
-      if (images.length) o.images = images;
-      const out = await sample.json(L.buildTranscribePrompt(text, images.length), o);
+      // A recipe Claude has already transcribed is saved as it is: no Gemini, no key needed.
+      const ready = L.readyRecipe(text);
+      let images = [];
+      let out = ready;
+      if (!ready) {
+        images = imp.files.length && state.can.images ? await screenshotBlobs(imp.files, state.can.images.maxCount) : [];
+        if (ctl.signal.aborted) throw { code: "cancelled" };
+        setWorking(true, "Gemini sta leggendo la ricetta…", "Di solito bastano pochi secondi.");
+        const o = {
+          modelTier: "default",
+          signal: ctl.signal,
+          onText: () => setWorking(true, "Sto scrivendo la ricetta…"),
+          onRetry: (r) => setWorking(true, "Gemini è molto occupato: riprovo tra poco…", "Tentativo " + (r.attempt + 1) + " di " + r.of + ". Puoi fermarlo quando vuoi."),
+        };
+        if (images.length) o.images = images;
+        out = await sample.json(L.buildTranscribePrompt(text, images.length), o);
+      }
       if (!out || typeof out !== "object" || Array.isArray(out)) throw { code: "invalid_json" };
       if (out.error) {
         impErr(String(out.error).slice(0, 300));
         return;
       }
       const now = Date.now();
-      const source = text && images.length ? "testo+screenshot" : images.length ? "screenshot" : "testo";
+      const source = ready ? "claude" : text && images.length ? "testo+screenshot" : images.length ? "screenshot" : "testo";
       const typed = ($("#imp-author") || { value: "" }).value.trim();
-      const r = L.normalizeRecipe(Object.assign({}, out, { author: typed || out.author, source: source, sourceText: text, favorite: false, photoId: null, createdAt: now }), now);
+      const r = L.normalizeRecipe(Object.assign({}, out, { author: typed || out.author, source: source, sourceText: ready ? "" : text, favorite: false, photoId: null, createdAt: now }), now);
       const rawIngs = [].concat(Array.isArray(out.ingredients) ? out.ingredients : [], Array.isArray(out.ingredientGroups) ? out.ingredientGroups : []);
       const calc = L.computeNutrition(r.ingredients, rawIngs, r.servings);
       if (calc) r.nutrition = calc;

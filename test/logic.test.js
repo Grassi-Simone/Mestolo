@@ -447,3 +447,24 @@ test("normalizeRecipe keeps a macro of zero, as a number or as the editor's text
   assert.deepEqual(L.normalizeRecipe({ title: "Bistecca", nutrition: { kcal: "300", protein: "25", carbs: "0", fat: "20" } }, 1).nutrition, want);
   assert.equal(L.normalizeRecipe({ title: "Bistecca", nutrition: { kcal: "", protein: "", carbs: "", fat: "" } }, 1).nutrition, null);
 });
+
+test("readyRecipe takes a recipe already transcribed by Claude, with or without the code fence", () => {
+  const json = '{"mestolo": 1, "title": "Torta di mele", "ingredients": [{"qty": 3, "unit": "", "name": "mele"}], "steps": ["Taglia le mele."]}';
+  const want = { title: "Torta di mele", ingredients: [{ qty: 3, unit: "", name: "mele" }], steps: ["Taglia le mele."] };
+  assert.deepEqual(L.readyRecipe(json), want);
+  assert.deepEqual(L.readyRecipe("```json\n" + json + "\n```"), want);
+  assert.deepEqual(L.readyRecipe("Ecco la ricetta per Mestolo:\n```json\n" + json + "\n```\nBuon appetito"), want);
+  assert.deepEqual(L.readyRecipe('{"mestolo": 1, "error": "Qui non c\'è una ricetta."}'), { error: "Qui non c'è una ricetta." });
+});
+
+test("readyRecipe leaves everything else to Gemini", () => {
+  assert.equal(L.readyRecipe("Torta di mele: 3 mele, 200 g di farina. Inforna a 180 gradi."), null);
+  assert.equal(L.readyRecipe('{"title": "Torta di mele", "ingredients": []}'), null);
+  assert.equal(L.readyRecipe('{"mestolo": 1, "title": "Torta di mele",'), null);
+  assert.equal(L.readyRecipe('[{"mestolo": 1}]'), null);
+  assert.equal(L.readyRecipe(""), null);
+});
+
+test("normalizeRecipe keeps the Claude source", () => {
+  assert.equal(L.normalizeRecipe({ title: "Torta", source: "claude" }, 1).source, "claude");
+});

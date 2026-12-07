@@ -148,7 +148,7 @@
     { key: "spuntino", label: "Spuntino" },
     { key: "cena", label: "Cena" },
   ];
-  const SOURCES = ["testo", "screenshot", "testo+screenshot", "manuale"];
+  const SOURCES = ["testo", "screenshot", "testo+screenshot", "claude", "manuale"];
 
   const COURSE_WORDS = [
     [/colazione|breakfast/, "Colazione"], [/antipast|appetizer|starter/, "Antipasto"],
@@ -605,12 +605,33 @@
     return found ? Math.round(sum) : null;
   }
 
+  // A recipe Claude has already transcribed (in the Claude project, when Gemini is not available):
+  // the JSON object of the transcription prompt with "mestolo": 1, pasted as it is or with the code
+  // fence and some words around it. Anything else is material for Gemini: null.
+  function readyRecipe(text) {
+    const s = String(text == null ? "" : text);
+    const a = s.indexOf("{");
+    const b = s.lastIndexOf("}");
+    if (a < 0 || b <= a) return null;
+    let o;
+    try {
+      o = JSON.parse(s.slice(a, b + 1));
+    } catch (e) {
+      return null;
+    }
+    if (!o || typeof o !== "object" || Array.isArray(o) || o.mestolo !== 1) return null;
+    if (!o.title && !o.ingredients && !o.steps && !o.error) return null;
+    const r = Object.assign({}, o);
+    delete r.mestolo;
+    return r;
+  }
+
   const api = {
     normText, parseNum, canonUnit, formatQty, scaleQty, matchesSearch, newId, UNITS,
     COURSES, AISLES, MEALS, normalizeRecipe, parseIngredientLine, buildTranscribePrompt, tilePlan,
     dateKey, parseKey, addDays, mondayOf, weekDays, weekLabel, dayLabel, MONTHS,
     buildGrocery, groceryLine, groceryText, dayKcal, ingredientKey, groupIngredients,
-    authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition,
+    authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition, readyRecipe,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MestoloLogic = api;

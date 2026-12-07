@@ -192,12 +192,30 @@ def task_busy(browser, base):
         page.clock.run_for(31000)
     expect(page.locator("#imp-err")).to_contain_text("Gemini è sovraccarico", timeout=8000)
     expect(page.locator("#imp-err")).to_contain_text("503 con gemini-flash-lite-latest")
+    expect(page.locator("#imp-err")).to_contain_text("trascriverla con Claude")
     expect(page.locator("#imp-text")).to_have_value(TEXT)
     assert len(calls) == 7, calls
     ctx.close()
 
 
-TASKS = {"flow": task_flow, "quota": task_quota, "busy": task_busy}
+def task_claude(browser, base):
+    """A recipe Claude has already transcribed is saved without Gemini, and without a key."""
+    calls = []
+    ctx, page = new_page(browser, base, gemini_ok(calls))
+    page.goto(base + "#importa")
+    expect(page.locator("#imp-text")).to_be_visible(timeout=8000)
+    ready = dict(RECIPE, title="Vellutata di zucca di Claude", mestolo=1)
+    page.fill("#imp-text", "Ecco la ricetta per Mestolo:\n```json\n" + json.dumps(ready, ensure_ascii=False) + "\n```")
+    page.click("[data-act='transcribe']")
+    expect(page.locator("h1.r-title")).to_have_text("Vellutata di zucca di Claude", timeout=8000)
+    assert calls == [], calls
+    expect(page.locator(".nutri")).to_contain_text("calcolate dagli ingredienti")
+    expect(page.locator(".nutri .kcal")).to_contain_text("173")
+    expect(page.get_by_text("Trascritta con Claude")).to_be_visible()
+    ctx.close()
+
+
+TASKS = {"flow": task_flow, "quota": task_quota, "busy": task_busy, "claude": task_claude}
 
 
 def main():
