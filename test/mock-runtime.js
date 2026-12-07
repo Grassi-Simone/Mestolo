@@ -169,6 +169,10 @@
     if (opts.sampleError) throw opts.sampleError;
     return clone(REPLY);
   };
+  sample.ping = async () => {
+    if (opts.sampleError) throw opts.sampleError;
+    return { ok: true, ms: 5 };
+  };
   sample.limits = async () => ({
     maxPromptBytes: 262144,
     images: { maxCount: 5, maxInputBytes: 20000000, mediaTypes: ["image/jpeg", "image/png", "image/webp", "image/gif"] },
@@ -186,7 +190,14 @@
     isOwner: async () => !ro, canEdit: async () => !ro, can: async () => !ro,
     id: async () => "u1", me: async () => ({ id: "u1", name: "" }), profiles: async () => ({}),
   };
-  const ns = { db: opts.signedOut ? null : { doc: docRef, collection: colRef }, sample: opts.noSample ? null : sample, assets: ro ? null : assets, user };
+  const settings = {
+    get: () => ({ key: localStorage.getItem("gemini-key") || "", model: localStorage.getItem("gemini-model") || "gemini-flash-lite-latest" }),
+    set: (v) => {
+      if (v.key != null) localStorage.setItem("gemini-key", v.key);
+      if (v.model != null) localStorage.setItem("gemini-model", v.model);
+    },
+  };
+  const ns = { db: opts.signedOut ? null : { doc: docRef, collection: colRef }, sample: opts.noSample ? null : sample, assets: ro ? null : assets, user, settings };
   window.MestoloRuntime = {
     use: (name) => new Promise((r) => setTimeout(() => r(ns[name] || null), 20)),
   };

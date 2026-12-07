@@ -46,7 +46,7 @@
     query: "", course: "", favOnly: false, servings: {}, group: "reparto",
     can: { write: true, ai: false, images: null, photos: false },
   };
-  let db = null, sample = null, assets = null, user = null;
+  let db = null, sample = null, assets = null, user = null, settings = null;
   const rec = (id) => state.recipes.get(id);
   const sortedRecipes = () => Array.from(state.recipes.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
@@ -154,7 +154,7 @@
     if ((m = h.match(/^modifica-([a-z0-9]+)$/i))) return ["modifica", m[1]];
     if (h === "nuova") return ["modifica", ""];
     if ((m = h.match(/^autore-([a-z0-9-]+)$/i))) return ["autore", m[1].toLowerCase()];
-    if (["ricette", "autori", "importa", "piano", "spesa"].includes(h)) return [h, ""];
+    if (["ricette", "autori", "importa", "piano", "spesa", "impostazioni"].includes(h)) return [h, ""];
     return ["ricette", ""];
   }
   function go(h) {
@@ -182,6 +182,7 @@
     else if (r === "ricetta") renderDetail();
     else if (r === "modifica") mountEditor();
     else if (r === "importa") mountImport();
+    else if (r === "impostazioni") mountSettings();
     else if (r === "piano") mountPlan();
     else if (r === "spesa") mountGrocery();
     else if (r === "autori") mountAuthors();
@@ -202,7 +203,7 @@
     const out = state.mode === "signedout";
     return (
       '<div class="notice"><div class="art c-altro notice-art">' + artSvg("Altro") + "</div><h1>Mestolo</h1><p>" +
-      (out ? "Accedi a Claude con il tuo account per vedere e salvare le tue ricette." : "Apri Mestolo dentro Claude: ricette, piano e trascrizione funzionano solo lì.") +
+      (out ? "Questo browser non permette a Mestolo di salvare i dati sul telefono: apri Mestolo con Chrome, non in una finestra in incognito." : "Mestolo non si è caricato del tutto: ricarica la pagina.") +
       "</p></div>"
     );
   }
@@ -308,7 +309,7 @@
         : '<a class="btn primary" href="#nuova">' + icon("edit") + "Scrivi una ricetta</a>";
     return (
       '<div class="empty"><div class="art c-altro">' + artSvg("Altro") + "</div><h2>Il ricettario è vuoto</h2>" +
-      "<p>Incolla il testo di una ricetta o carica uno screenshot: Claude la trascrive e la salva qui.</p>" + cta + "</div>"
+      "<p>Incolla il testo di una ricetta o carica uno screenshot: Gemini la trascrive e la salva qui.</p>" + cta + "</div>"
     );
   }
 
@@ -335,7 +336,7 @@
       const parts = [["Proteine", n.protein, 4], ["Carboidrati", n.carbs, 4], ["Grassi", n.fat, 9]];
       const tot = parts.reduce((s, p) => s + (p[1] || 0) * p[2], 0) || 1;
       nutri =
-        '<section class="sec nutri"><h2>Per porzione <small>stima di Claude</small></h2>' +
+        '<section class="sec nutri"><h2>Per porzione <small>stima di Gemini</small></h2>' +
         (n.kcal ? '<p class="kcal">' + fmtInt(n.kcal) + "<span>kcal</span></p>" : "") +
         parts
           .filter((p) => p[1] != null)
@@ -610,7 +611,7 @@
     if (assets) for (const a of photos) assets.delete(a).catch(() => {});
   }
 
-  // ---------- import: pasted text or screenshots -> Claude -> saved recipe ----------
+  // ---------- import: pasted text or screenshots -> Gemini -> saved recipe ----------
   const imp = { files: [], busy: false, ctl: null, offReason: "" };
   const LADLE =
     '<svg viewBox="0 0 120 96" aria-hidden="true"><ellipse cx="60" cy="90" rx="40" ry="4" fill="currentColor" opacity=".12"/>' +
@@ -618,24 +619,61 @@
     '<path d="M22 44h76v24a20 20 0 0 1-20 20H42a20 20 0 0 1-20-20z" fill="var(--sec)"/><rect x="16" y="40" width="88" height="8" rx="4" fill="var(--sec)"/>' +
     '<path d="M12 54h10M98 54h10" stroke="var(--sec)" stroke-width="5" stroke-linecap="round"/><path d="M36 62h48" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".35"/></svg>';
 
+  // ---------- settings: Gemini key and model, kept only on this phone ----------
+  function mountSettings() {
+    const cur = settings ? settings.get() : { key: "", model: "" };
+    view.innerHTML =
+      '<header class="band"><div class="wrap"><h1>Impostazioni</h1><p class="band-sub">Restano solo su questo telefono.</p></div></header>' +
+      '<div class="wrap"><div class="settings"><section class="sec"><h2>Gemini</h2>' +
+      '<p class="hint">La chiave si crea gratis in Google AI Studio e non finisce mai nei backup.</p>' +
+      '<label class="field"><span>Chiave di Gemini</span><input id="set-key" type="password" autocomplete="off" spellcheck="false" value="' + esc(cur.key) + '"></label>' +
+      '<label class="field"><span>Modello</span><input id="set-model" list="set-models" autocomplete="off" spellcheck="false" value="' + esc(cur.model) + '"></label>' +
+      '<datalist id="set-models"><option value="gemini-flash-lite-latest"><option value="gemini-flash-latest"></datalist>' +
+      '<div class="set-actions"><button class="btn" data-act="settings-save">' + icon("check") + 'Salva</button><button class="btn primary" data-act="key-test">Prova la chiave</button></div>' +
+      '<p id="set-out" class="hint" role="status"></p></section></div></div>';
+  }
+  function saveSettings(announce) {
+    if (!settings) return;
+    settings.set({ key: $("#set-key").value.trim(), model: $("#set-model").value.trim() });
+    if (announce) $("#set-out").textContent = "Salvato su questo telefono.";
+  }
+  async function testKey() {
+    if (!sample || !sample.ping) return;
+    saveSettings(false);
+    const out = $("#set-out");
+    out.textContent = "Provo la chiave…";
+    try {
+      const r = await sample.ping();
+      out.textContent = "La chiave funziona: Gemini ha risposto in " + (r.ms < 1000 ? "meno di un secondo." : String(Math.round(r.ms / 100) / 10).replace(".", ",") + " secondi.");
+    } catch (e) {
+      const code = e && e.code;
+      out.textContent =
+        code === "no_key" ? "Incolla prima la chiave." :
+        code === "bad_key" ? "La chiave non è valida: copiala di nuovo da Google AI Studio." :
+        code === "rate_limited" ? "La chiave funziona, ma per oggi le richieste gratuite sono finite." :
+        code === "network" ? "Non riesco a raggiungere Gemini: controlla la connessione." :
+        "Gemini non risponde: riprova tra qualche minuto.";
+    }
+  }
+
   function mountImport() {
     const imgs = state.can.images;
     const intro =
-      '<header class="band"><div class="wrap"><h1>Importa una ricetta</h1><p class="band-sub">Incolla il testo o carica gli screenshot: Claude trascrive la ricetta e la salva subito. Se qualcosa non torna, la correggi con Modifica.</p></div></header>';
+      '<header class="band"><div class="wrap"><h1>Importa una ricetta</h1><p class="band-sub">Incolla il testo o carica gli screenshot: Gemini trascrive la ricetta e la salva subito. Se qualcosa non torna, la correggi con Modifica.</p></div></header>';
     if (state.mode === "loading") {
       view.innerHTML = intro + '<div class="wrap"><p class="hint pad-t">Un attimo…</p></div>';
       return;
     }
     if (!state.can.ai || !sample) {
       view.innerHTML =
-        intro + '<div class="wrap"><div class="imp imp-off"><p>' + esc(imp.offReason || "La trascrizione con Claude non è disponibile qui.") +
+        intro + '<div class="wrap"><div class="imp imp-off"><p>' + esc(imp.offReason || "La trascrizione non è disponibile qui.") +
         '</p><a class="btn primary" href="#nuova">' + icon("edit") + "Scrivi a mano</a></div></div>";
       return;
     }
     view.innerHTML =
       intro + '<div class="wrap"><div class="imp" id="imp">' +
-      '<label class="field"><span>Testo della ricetta</span><textarea id="imp-text" rows="8" placeholder="Incolla qui la ricetta, anche con commenti e hashtag del post: Claude tiene solo quello che serve."></textarea></label>' +
-      '<label class="field"><span>Autore (facoltativo)</span><input id="imp-author" list="authors-dl" placeholder="Se lo lasci vuoto, lo legge Claude dal testo o dallo screenshot" autocomplete="off"></label>' + authorsDatalist() +
+      '<label class="field"><span>Testo della ricetta</span><textarea id="imp-text" rows="8" placeholder="Incolla qui la ricetta, anche con commenti e hashtag del post: Gemini tiene solo quello che serve."></textarea></label>' +
+      '<label class="field"><span>Autore (facoltativo)</span><input id="imp-author" list="authors-dl" placeholder="Se lo lasci vuoto, lo legge Gemini dal testo o dallo screenshot" autocomplete="off"></label>' + authorsDatalist() +
       (imgs
         ? '<div class="drop" id="drop"><div class="drop-h"><div><b>Screenshot</b><p class="hint">Fino a ' + imgs.maxCount +
           ' immagini. Quelle molto lunghe vengono divise in pezzi per restare leggibili.</p></div><label class="btn">' + icon("image") +
@@ -669,10 +707,16 @@
     });
   }
 
-  function impErr(msg) {
+  function impErr(msg, settingsLink) {
     const el = $("#imp-err");
     if (!el) return;
     el.textContent = msg || "";
+    if (msg && settingsLink) {
+      const a = document.createElement("a");
+      a.href = "#impostazioni";
+      a.textContent = "Apri le Impostazioni";
+      el.append(" ", a);
+    }
     el.hidden = !msg;
   }
   function addFiles(list) {
@@ -739,10 +783,7 @@
     const code = e && e.code;
     if (AI_OFF.includes(code)) {
       state.can.ai = false;
-      imp.offReason =
-        code === "not_granted"
-          ? "Mestolo non ha il permesso di usare Claude. Riapri la pagina e consenti l'accesso quando te lo chiede, oppure scrivi la ricetta a mano."
-          : "La trascrizione con Claude non è disponibile su questo account. Puoi scrivere la ricetta a mano.";
+      imp.offReason = "La trascrizione non è disponibile. Puoi scrivere la ricetta a mano.";
       return mountImport();
     }
     if (code === "images_unavailable") {
@@ -752,12 +793,15 @@
       $("#imp-text").value = text;
       return impErr("Gli screenshot non si possono inviare da qui: incolla il testo.");
     }
+    if (code === "no_key") return impErr("Per trascrivere serve la chiave di Gemini: incollala nelle Impostazioni.", true);
+    if (code === "bad_key") return impErr("La chiave di Gemini non è valida: controllala nelle Impostazioni.", true);
     const msg = {
       cancelled: "Trascrizione fermata.",
-      rate_limited: e && e.reason === "usage_limit" ? "Hai raggiunto il limite di utilizzo di Claude. Riprova più tardi." : "Troppe richieste ravvicinate. Aspetta un momento e riprova.",
-      session_expired: "La sessione di Claude è scaduta: accedi di nuovo e riprova.",
+      rate_limited: e && e.reason === "usage_limit" ? "Hai finito le trascrizioni gratuite di oggi: riprova domani." : "Troppe richieste ravvicinate. Aspetta un momento e riprova.",
+      busy: "Gemini è sovraccarico: riprova tra qualche minuto.",
+      network: "Non riesco a raggiungere Gemini: controlla la connessione e riprova.",
       image_rejected: "Uno degli screenshot non si legge (formato o dimensioni). Prova con un'altra immagine.",
-      refused: "Claude non ha trascritto questo contenuto. Prova con un altro testo.",
+      refused: "Gemini non ha trascritto questo contenuto. Prova con un altro testo.",
       prompt_too_large: "Il testo è troppo lungo: incolla solo la parte con la ricetta.",
       empty_recipe: "Non ho trovato ingredienti né passaggi. Controlla il testo o lo screenshot e riprova.",
     }[code];
@@ -777,7 +821,7 @@
     try {
       const images = imp.files.length && state.can.images ? await screenshotBlobs(imp.files, state.can.images.maxCount) : [];
       if (ctl.signal.aborted) throw { code: "cancelled" };
-      setWorking(true, "Claude sta leggendo la ricetta…", "La prima volta Claude ti chiede il permesso di usarlo da questa pagina.");
+      setWorking(true, "Gemini sta leggendo la ricetta…", "Di solito bastano pochi secondi.");
       const o = { modelTier: "default", signal: ctl.signal, onText: () => setWorking(true, "Sto scrivendo la ricetta…") };
       if (images.length) o.images = images;
       const out = await sample.json(L.buildTranscribePrompt(text, images.length), o);
@@ -1187,6 +1231,8 @@
 
   // ---------- actions ----------
   const ACTIONS = {
+    "settings-save": () => saveSettings(true),
+    "key-test": () => testKey(),
     "close-sheet": () => closeSheet(),
     "confirm-ok": () => closeSheet(true),
     back: () => go("ricette"),
@@ -1421,11 +1467,12 @@
       state.mode = "noruntime";
       return mount();
     }
-    const got = await Promise.all(["db", "sample", "assets", "user"].map((n) => Promise.resolve(c.use(n)).catch(() => null)));
+    const got = await Promise.all(["db", "sample", "assets", "user", "settings"].map((n) => Promise.resolve(c.use(n)).catch(() => null)));
     db = got[0];
     sample = got[1];
     assets = got[2];
     user = got[3];
+    settings = got[4];
     if (!db) {
       state.mode = "signedout";
       return mount();

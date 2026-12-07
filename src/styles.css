@@ -44,7 +44,7 @@ body{--sec:var(--red);--sec-band:var(--red-band);--sec-on:var(--red-on);--sec-so
 body[data-sec=autori]{--sec:var(--green);--sec-band:var(--green-band);--sec-on:var(--green-on);--sec-soft:var(--green-soft)}
 body[data-sec=piano]{--sec:var(--yellow);--sec-band:var(--yellow-band);--sec-on:var(--yellow-on);--sec-soft:var(--yellow-soft)}
 body[data-sec=spesa]{--sec:var(--blue);--sec-band:var(--blue-band);--sec-on:var(--blue-on);--sec-soft:var(--blue-soft)}
-body[data-sec=importa]{--sec:var(--neutral);--sec-band:var(--neutral-band);--sec-on:var(--neutral-on);--sec-soft:var(--neutral-soft)}
+body[data-sec=importa],body[data-sec=impostazioni]{--sec:var(--neutral);--sec-band:var(--neutral-band);--sec-on:var(--neutral-on);--sec-soft:var(--neutral-soft)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;scroll-padding-top:16px}
@@ -78,7 +78,7 @@ button{cursor:pointer}
 .icon-btn{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;border:0;background:var(--surface);color:var(--ink);flex:none}
 .icon-btn.sm{width:40px;height:40px;background:transparent;color:var(--muted)}
 .link{background:none;border:0;padding:8px 0;color:var(--sec);font-weight:600;text-decoration:underline;text-underline-offset:3px}
-input[type=text],input[type=search],input:not([type]),select,textarea{width:100%;font-size:16px;min-height:46px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg)}
+input[type=text],input[type=search],input[type=password],input:not([type]),select,textarea{width:100%;font-size:16px;min-height:46px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg)}
 textarea{min-height:auto;resize:vertical;line-height:1.45}
 input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 .field{display:grid;gap:6px;font-weight:600;font-size:15px}
@@ -89,6 +89,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 #appbar .wrap{display:flex;align-items:center;min-height:46px;padding-top:4px}
 .logo{display:inline-flex;align-items:center;gap:7px;font-family:var(--display);font-weight:800;font-size:19px;letter-spacing:-.02em;color:inherit;text-decoration:none}
 .logo svg{width:22px;height:22px}
+.gear{margin-left:auto;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;color:inherit}
+.gear svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.gear:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.settings{display:grid;gap:18px;padding:18px 0 32px}
+.settings .sec{display:grid;gap:14px}
+.set-actions{display:flex;gap:10px;flex-wrap:wrap}
 .band{background:var(--sec-band);color:var(--sec-on);padding-block:2px 20px}
 .band h1{font-size:clamp(30px,8vw,42px);font-weight:800;letter-spacing:-.03em}
 .band-sub{margin-top:8px;max-width:52ch;opacity:.92}

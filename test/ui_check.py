@@ -92,7 +92,7 @@ def task5(browser):
     expect(ro.locator("[data-tab='importa']")).to_be_hidden()
 
     out = open_page(browser, opts={"signedOut": True})
-    expect(out.locator(".notice")).to_contain_text("Claude", timeout=5000)
+    expect(out.locator(".notice")).to_contain_text("Chrome", timeout=5000)
 
 
 def make_png(path, w, h):
@@ -145,7 +145,7 @@ def task6(browser):
     link.fill("#imp-text", "https://www.tiktok.com/@chef/video/123")
     link.click("[data-act='transcribe']")
     expect(link.locator("#imp-err")).to_contain_text("link")
-    assert link.evaluate("window.__lastPrompt === undefined"), "a bare link must not reach Claude"
+    assert link.evaluate("window.__lastPrompt === undefined"), "a bare link must not reach Gemini"
 
     bad = open_page(browser, hash_="#importa", opts={"sampleReply": {"error": "Non vedo una ricetta."}})
     expect(bad.locator("#imp-text")).to_be_visible(timeout=5000)
@@ -158,7 +158,7 @@ def task6(browser):
     expect(lim.locator("#imp-text")).to_be_visible(timeout=5000)
     lim.fill("#imp-text", "pasta")
     lim.click("[data-act='transcribe']")
-    expect(lim.locator("#imp-err")).to_contain_text("limite")
+    expect(lim.locator("#imp-err")).to_contain_text("trascrizioni gratuite di oggi")
 
     off = open_page(browser, hash_="#importa", opts={"noSample": True})
     expect(off.locator(".imp-off")).to_contain_text("non è disponibile", timeout=5000)
@@ -503,6 +503,44 @@ def task13(browser):
 
 
 TASKS = {"5": task5, "6": task6, "7": task7, "8": task8, "9": task9, "10": task10, "11": task11, "12": task12, "13": task13}
+
+
+def task_gemini(browser):
+    cases = [
+        ({"code": "no_key"}, "Per trascrivere serve la chiave di Gemini"),
+        ({"code": "rate_limited", "reason": "usage_limit"}, "Hai finito le trascrizioni gratuite di oggi"),
+        ({"code": "bad_key"}, "La chiave di Gemini non è valida"),
+        ({"code": "busy"}, "Gemini è sovraccarico"),
+    ]
+    for err, msg in cases:
+        page = open_page(browser, hash_="#importa", opts={"sampleError": err})
+        expect(page.locator("#imp-text")).to_be_visible(timeout=5000)
+        page.fill("#imp-text", "Pasta al pomodoro: 200 g di spaghetti, 300 g di pomodoro. Cuoci e condisci.")
+        page.click("[data-act='transcribe']")
+        expect(page.locator("#imp-err")).to_contain_text(msg, timeout=5000)
+        expect(page.locator("#imp-text")).to_have_value(re.compile("Pasta al pomodoro"))
+        if err["code"] in ("no_key", "bad_key"):
+            expect(page.locator("#imp-err a[href='#impostazioni']")).to_have_count(1)
+        page.context.close()
+    s = open_page(browser, hash_="#impostazioni")
+    expect(s.locator("#set-key")).to_be_visible(timeout=5000)
+    s.fill("#set-key", " CHIAVE-DI-PROVA ")
+    s.fill("#set-model", "gemini-flash-latest")
+    s.click("[data-act='settings-save']")
+    assert s.evaluate("localStorage.getItem('gemini-key')") == "CHIAVE-DI-PROVA"
+    assert s.evaluate("localStorage.getItem('gemini-model')") == "gemini-flash-latest"
+    s.click("[data-act='key-test']")
+    expect(s.locator("#set-out")).to_contain_text("La chiave funziona", timeout=5000)
+    shot(s, "gemini-impostazioni")
+    s.context.close()
+    page = open_page(browser)
+    expect(page.locator(".card")).to_have_count(4, timeout=5000)
+    page.click("#appbar a[href='#impostazioni']")
+    expect(page.locator("h1", has_text="Impostazioni")).to_be_visible()
+    page.context.close()
+
+
+TASKS["gemini"] = task_gemini
 
 
 def main():
