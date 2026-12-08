@@ -135,34 +135,6 @@ test("normalizeRecipe drops a note that only repeats q.b.", () => {
   assert.deepEqual(r.ingredients.map((i) => i.note), ["", "", "q.b. per friggere"]);
 });
 
-test("buildTranscribePrompt carries the rules, the lists and the text", () => {
-  const p = L.buildTranscribePrompt("Pasta e ceci per 2", 0);
-  for (const c of L.COURSES) assert.ok(p.includes(c), c);
-  for (const a of L.AISLES) assert.ok(p.includes(a), a);
-  assert.ok(p.includes("<<<\nPasta e ceci per 2\n>>>"));
-  assert.ok(p.includes('"ingredients"'));
-  assert.ok(!p.includes("immagini allegate"));
-  assert.ok(L.buildTranscribePrompt("", 2).includes("immagini allegate"));
-});
-
-test("tilePlan keeps normal images whole", () => {
-  assert.deepEqual(L.tilePlan(1000, 1500, 5), [{ y: 0, h: 1500 }]);
-});
-
-test("tilePlan cuts tall screenshots into overlapping slices that cover the image", () => {
-  const t = L.tilePlan(1000, 4000, 5);
-  assert.equal(t[0].y, 0);
-  assert.equal(t[t.length - 1].y + t[t.length - 1].h, 4000);
-  for (const s of t) assert.equal(s.h, 1600);
-  for (let i = 1; i < t.length; i++) assert.ok(t[i].y < t[i - 1].y + t[i - 1].h, "overlap");
-});
-
-test("tilePlan never exceeds the tile budget", () => {
-  const t = L.tilePlan(1000, 20000, 4);
-  assert.equal(t.length, 4);
-  assert.equal(t[3].y + t[3].h, 20000);
-});
-
 // ---------- Task 3 ----------
 test("mondayOf finds the Monday of the week, Sunday included", () => {
   assert.equal(L.mondayOf(new Date(2026, 11, 3)), "2026-11-30");
@@ -301,15 +273,6 @@ test("groupIngredients puts ungrouped items first, then each preparation in orde
   assert.deepEqual(L.groupIngredients([]), []);
 });
 
-test("buildTranscribePrompt asks for preparations and detailed steps", () => {
-  const p = L.buildTranscribePrompt("x", 0);
-  assert.ok(p.includes('"group"'));
-  assert.ok(p.includes("tutti gli ingredienti"));
-  assert.ok(p.includes("Non ripetere le dosi"));
-  assert.ok(p.includes('"circa"'));
-  assert.ok(!p.includes("frasi brevi"));
-});
-
 // ---------- autori e conteggi ----------
 test("normalizeRecipe keeps the author and drops 'di'/'by' prefixes", () => {
   assert.equal(L.normalizeRecipe({ author: "  di Simone Francioni " }, 1).author, "Simone Francioni");
@@ -346,12 +309,6 @@ test("matchesSearch also looks at the author", () => {
   assert.equal(L.matchesSearch({ title: "Costine", author: "Simone Francioni" }, "francioni"), true);
 });
 
-test("buildTranscribePrompt asks for the author", () => {
-  const p = L.buildTranscribePrompt("x", 1);
-  assert.ok(p.includes('"author"'));
-  assert.ok(p.includes("@"));
-});
-
 // ---------- statistiche della scheda ----------
 test("ingredientCount counts distinct ingredients across preparations", () => {
   assert.equal(L.ingredientCount([{ name: "Sale" }, { name: "sale" }, { name: "pepe" }, { name: "" }, null]), 2);
@@ -368,13 +325,6 @@ test("shortTime writes minutes with an apostrophe and hours compactly", () => {
 });
 
 // ---------- tempo di cottura dai passaggi ----------
-test("buildTranscribePrompt derives cookMin from the times in the steps", () => {
-  const p = L.buildTranscribePrompt("x", 0);
-  assert.ok(p.includes("somma dei tempi di cottura"));
-  assert.ok(p.includes("null solo se la ricetta non prevede cottura"));
-  assert.ok(!p.includes("null se non si capiscono"));
-});
-
 test("computeNutrition counts only the part that is eaten (cauliflower nuggets, 7 December)", () => {
   const ings = [
     { qty: 150, unit: "g", name: "farina" },
@@ -395,7 +345,7 @@ test("computeNutrition counts only the part that is eaten (cauliflower nuggets, 
   assert.deepEqual(L.computeNutrition(ings, raw, 4), { kcal: 253, protein: 7, carbs: 49, fat: 3 });
 });
 
-test("computeNutrition takes metric doses from the recipe, not from Gemini's grams", () => {
+test("computeNutrition takes metric doses from the recipe, not from the transcription's grams", () => {
   const ings = [{ qty: 500, unit: "g", name: "zucca" }, { qty: 0.25, unit: "l", name: "latte" }];
   const raw = [{ name: "zucca", grams: 10, per100: { kcal: 26 } }, { name: "latte", grams: 500, per100: { kcal: 64 } }];
   assert.equal(L.computeNutrition(ings, raw, 1).kcal, 290);
@@ -418,11 +368,6 @@ test("normalizeRecipe keeps the source of the calories", () => {
   assert.equal(L.normalizeRecipe({ nutritionSource: "manuale" }, 1).nutritionSource, "manuale");
   assert.equal(L.normalizeRecipe({ nutritionSource: "boh" }, 1).nutritionSource, "stima");
   assert.equal(L.normalizeRecipe({}, 1).nutritionSource, "stima");
-});
-
-test("buildTranscribePrompt asks for each ingredient's weight, eaten share and values per 100 g", () => {
-  const p = L.buildTranscribePrompt("x", 0);
-  for (const w of ['"grams"', '"eaten"', '"per100"']) assert.ok(p.includes(w), w);
 });
 
 test("computeNutrition pairs a repeated ingredient with its own row, in order", () => {
@@ -457,7 +402,7 @@ test("readyRecipe takes a recipe already transcribed by Claude, with or without 
   assert.deepEqual(L.readyRecipe('{"mestolo": 1, "error": "Qui non c\'è una ricetta."}'), { error: "Qui non c'è una ricetta." });
 });
 
-test("readyRecipe leaves everything else to Gemini", () => {
+test("readyRecipe refuses everything else", () => {
   assert.equal(L.readyRecipe("Torta di mele: 3 mele, 200 g di farina. Inforna a 180 gradi."), null);
   assert.equal(L.readyRecipe('{"title": "Torta di mele", "ingredients": []}'), null);
   assert.equal(L.readyRecipe('{"mestolo": 1, "title": "Torta di mele",'), null);
@@ -469,9 +414,3 @@ test("normalizeRecipe keeps the Claude source", () => {
   assert.equal(L.normalizeRecipe({ title: "Torta", source: "claude" }, 1).source, "claude");
 });
 
-test("the transcription prompt asks to rebuild a phase the material only names, like a second cooking without the first", () => {
-  const p = L.buildTranscribePrompt("Seconda cottura: 250 gradi 10 minuti", 0);
-  assert.match(p, /nomina una fase senza descriverla/);
-  assert.match(p, /seconda cottura/);
-  assert.match(p, /valori sono indicativi/);
-});

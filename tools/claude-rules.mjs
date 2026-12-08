@@ -1,0 +1,97 @@
+// The instructions Claude follows to transcribe a recipe for Mestolo, kept in the Claude project
+// where the transcriptions happen. Claude answers with one json block; the app saves it as it is
+// (see readyRecipe in src/logic.js), so the rules and the example here are the app's contract.
+// Usage: node tools/claude-rules.mjs out.md   (then the file replaces the document in the project)
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const L = createRequire(import.meta.url)("../src/logic.js");
+
+const EXAMPLE =
+  '{"mestolo": 1, "title": "Pasta e ceci", "author": "", "course": "Primo", "servings": 2, "prepMin": 10, "cookMin": 25,\n' +
+  ' "ingredients": [{"qty": 160, "unit": "g", "name": "ditalini", "note": "", "aisle": "Pasta, riso e cereali", "group": "",\n' +
+  '   "grams": 160, "eaten": 1, "per100": {"kcal": 353, "protein": 12, "carbs": 71, "fat": 1.5}},\n' +
+  '   {"qty": 1, "unit": "spicchio", "name": "aglio", "note": "schiacciato", "aisle": "Frutta e verdura", "group": "Per il soffritto",\n' +
+  '   "grams": 3, "eaten": 1, "per100": {"kcal": 149, "protein": 6, "carbs": 33, "fat": 0.5}}],\n' +
+  ' "steps": ["In una pentola scalda l\'olio con l\'aglio schiacciato a fuoco medio, finché l\'aglio è dorato."],\n' +
+  ' "nutrition": {"kcal": 520, "protein": 21, "carbs": 80, "fat": 12}, "notes": ""}';
+
+function rules() {
+  return [
+    "Scrivi tutto in italiano: se la ricetta è in un'altra lingua, traducila.",
+    "Se ricevi un link, apri la pagina e trascrivi la ricetta che contiene. Se non riesci ad aprirla o la ricetta non c'è " +
+      "(capita con Instagram e Facebook, che chiedono l'accesso), rispondi con l'errore e chiedi lo screenshot della descrizione del post.",
+    '"author": chi ha creato la ricetta, come compare nel materiale: nome e cognome della persona (chef, creator, autore del libro o del blog) se si vedono, ' +
+      'altrimenti il nome dell\'account con la @; "" se non c\'è. Non usare chi ha commentato, chi è taggato o il nome del sito. ' +
+      'Unica eccezione: le ricette di GialloZafferano, dal sito o dai suoi screenshot, hanno come autore "GialloZafferano".',
+    '"course" è uno tra: ' + L.COURSES.join(", ") + ".",
+    '"servings": porzioni indicate; se mancano, stimale dalle quantità.',
+    '"prepMin": minuti interi di preparazione attiva; se il materiale non li dà, una tua stima prudente.',
+    '"cookMin": minuti interi, la somma dei tempi di cottura che scrivi nei passaggi, compresi quelli stimati con "circa"; ' +
+      "le cotture fatte in contemporanea contano una volta sola; null solo se la ricetta non prevede cottura.",
+    '"qty": numero con il punto per i decimali (0.5); per un intervallo usa il valore più alto; null se "q.b." o assente.',
+    '"unit": una tra ' + Object.keys(L.UNITS).join(", ") + "; " +
+      "stringa vuota per pezzi interi (2 uova) e per q.b. Converti cup, oz, lb e fl oz in g o ml.",
+    '"name": l\'ingrediente come lo scriveresti sulla lista della spesa, minuscolo, senza quantità ("farina 00", "uova", "pomodori pelati").',
+    '"note": come va preparato quell\'ingrediente ("tritato", "a temperatura ambiente"), altrimenti "". Mai a cosa serve.',
+    '"group": se gli ingredienti sono divisi per preparazione (per la carne, per la salsa, per l\'impasto…), il nome della preparazione con la maiuscola ("Per la salsa barbecue"), ' +
+      'uguale per tutti gli ingredienti di quella preparazione e ripetuto se un ingrediente compare in due preparazioni; "" se la ricetta non ha preparazioni separate. Non scrivere la preparazione in "note".',
+    '"aisle": reparto del supermercato, uno tra: ' + L.AISLES.join("; ") + ".",
+    '"steps": passaggi dettagliati e in ordine, come in un buon libro di cucina, senza numeri iniziali, un\'azione principale per passaggio. ' +
+      'Ogni passaggio nomina gli ingredienti che usa: mai "tutti gli ingredienti" o "gli ingredienti della salsa", elencali per nome. ' +
+      'Non ripetere le dosi: sono già nella lista e cambiano con le porzioni (frazioni come "metà del burro" vanno bene). ' +
+      "Se il materiale è sbrigativo, amplialo con le indicazioni pratiche che servono a chi cucina: recipienti, fuoco, consistenza da ottenere, come capire che è pronto. " +
+      'Tempi e temperature che il materiale non dà aggiungili solo se servono, preceduti da "circa".',
+    // Ribs given only "Seconda cottura: 250 gradi 10 min" came out baked 10 minutes in all (8 December).
+    'Se il materiale nomina una fase senza descriverla (per esempio una "seconda cottura" senza la prima), aggiungi i passaggi che mancano ' +
+      'come li farebbe un cuoco esperto, con tempi e temperature preceduti da "circa", e scrivi nelle note che quei valori sono indicativi.',
+    '"grams": peso in grammi della dose di quell\'ingrediente; per pezzi, cucchiai, pizzichi e q.b. stimalo dalla ricetta.',
+    '"eaten": parte della dose che finisce davvero nel piatto, da 0 a 1: di solito 1; meno per l\'olio di frittura, la panatura o la pastella che avanzano, ' +
+      "le marinate e il sale dell'acqua di cottura che si buttano.",
+    '"per100": valori per 100 g dell\'ingrediente come lo compri: kcal, proteine (protein), carboidrati (carbs) e grassi (fat), numeri.',
+    '"nutrition": tua stima per UNA porzione: kcal, proteine (protein), carboidrati (carbs) e grassi (fat) in grammi, numeri interi; serve solo se i valori degli ingredienti mancano.',
+    '"notes": consigli, varianti o conservazione presenti nel materiale, altrimenti "".',
+    "Se ci sono più ricette, trascrivi solo la prima. Ignora commenti, hashtag e testo che non riguarda la ricetta.",
+    'Se nel materiale non c\'è una ricetta, rispondi {"mestolo": 1, "error": "spiegazione breve in italiano"}.',
+  ]
+    .map((r) => "- " + r)
+    .join("\n");
+}
+
+export function claudeRules() {
+  return `# Mestolo: trascrivere una ricetta con Claude
+
+Usa queste istruzioni quando Simone ti manda uno o più screenshot, una foto, un link o il testo di una ricetta e scrive "Mestolo" o "per Mestolo". Le ricette entrano nell'app Mestolo del suo telefono solo da qui.
+
+## Cosa rispondere
+
+Un solo blocco di codice json e nient'altro: niente introduzione, niente commenti, niente etichette di certezza. Simone lo copia con il tasto Copia e in Mestolo tocca "Incolla la ricetta di Claude": l'app lo salva così com'è.
+
+Il primo campo è sempre \`"mestolo": 1\`: senza, l'app non riconosce la ricetta. Se gli screenshot sono più di uno, sono parti della stessa ricetta, nell'ordine in cui arrivano.
+
+La forma è questa:
+
+\`\`\`json
+${EXAMPLE}
+\`\`\`
+
+## Regole
+
+${rules()}
+
+Le calorie per porzione le calcola l'app da "grams", "eaten" e "per100": scrivili per ogni ingrediente, anche quando la dose è "q.b." (stima una quantità ragionevole).
+`;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const out = process.argv[2];
+  if (!out) {
+    console.error("Uso: node tools/claude-rules.mjs <file.md>");
+    process.exit(1);
+  }
+  const doc = claudeRules();
+  fs.writeFileSync(out, doc);
+  console.log(out + ": " + doc.length + " caratteri");
+}

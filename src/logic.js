@@ -354,15 +354,15 @@
     return out;
   }
 
-  // Where a recipe's calories come from: the site, the ingredients, Gemini's estimate or the user.
+  // Where a recipe's calories come from: the site, the ingredients, the transcription's estimate or the user.
   const NUTRITION_SOURCES = ["sito", "calcolate", "stima", "manuale"];
   const METRIC_GRAMS = { g: 1, kg: 1000, ml: 1, l: 1000 };
   const numOf = (v) => (typeof v === "number" ? (Number.isFinite(v) ? v : null) : typeof v === "string" ? parseNum(v) : null);
 
   // Per-serving nutrition from the ingredients. Doses in g, kg, ml or l give the weight (a millilitre
-  // counts as a gram); other doses use Gemini's "grams". Each weight is scaled by "eaten", the share
+  // counts as a gram); other doses use the transcription's "grams". Each weight is scaled by "eaten", the share
   // that ends up on the plate. Null when an ingredient lacks its values or its weight.
-  // An ingredient listed twice (butter for the tin and for the dough) takes Gemini's rows in order.
+  // An ingredient listed twice (butter for the tin and for the dough) takes the transcription's rows in order.
   function computeNutrition(ingredients, raw, servings) {
     const list = Array.isArray(ingredients) ? ingredients : [];
     if (!list.length) return null;
@@ -414,74 +414,6 @@
     out.sourceText = String(r.sourceText == null ? "" : r.sourceText).slice(0, 20000);
     out.createdAt = Number.isFinite(r.createdAt) ? r.createdAt : now;
     out.updatedAt = now;
-    return out;
-  }
-
-  function buildTranscribePrompt(text, imageCount) {
-    const t = String(text == null ? "" : text).trim().slice(0, 40000);
-    const imgs = imageCount > 0
-      ? "Ci sono " + imageCount + " immagini allegate (screenshot, nell'ordine in cui le vedi): leggi la ricetta anche da lì.\n"
-      : "";
-    return (
-      "Trascrivi in JSON la ricetta contenuta nel materiale qui sotto.\n" + imgs +
-      "Rispondi SOLO con un oggetto JSON, senza altro testo, con questa forma:\n" +
-      '{"title": "Pasta e ceci", "author": "", "course": "Primo", "servings": 2, "prepMin": 10, "cookMin": 25,\n' +
-      ' "ingredients": [{"qty": 160, "unit": "g", "name": "ditalini", "note": "", "aisle": "Pasta, riso e cereali", "group": "",\n' +
-      '   "grams": 160, "eaten": 1, "per100": {"kcal": 353, "protein": 12, "carbs": 71, "fat": 1.5}},\n' +
-      '   {"qty": 1, "unit": "spicchio", "name": "aglio", "note": "schiacciato", "aisle": "Frutta e verdura", "group": "Per il soffritto",\n' +
-      '   "grams": 3, "eaten": 1, "per100": {"kcal": 149, "protein": 6, "carbs": 33, "fat": 0.5}}],\n' +
-      ' "steps": ["In una pentola scalda l\'olio con l\'aglio schiacciato a fuoco medio, finché l\'aglio è dorato."],\n' +
-      ' "nutrition": {"kcal": 520, "protein": 21, "carbs": 80, "fat": 12}, "notes": ""}\n' +
-      "Regole:\n" +
-      "- Scrivi tutto in italiano: se la ricetta è in un'altra lingua, traducila.\n" +
-      '- "author": chi ha creato la ricetta, come compare nel materiale: nome e cognome della persona (chef, creator, autore del libro o del blog) se si vedono, ' +
-      'altrimenti il nome dell\'account con la @; "" se non c\'è. Non usare chi ha commentato, chi è taggato o il nome del sito.\n' +
-      '- "course" è uno tra: ' + COURSES.join(", ") + ".\n" +
-      '- "servings": porzioni indicate; se mancano, stimale dalle quantità.\n' +
-      '- "prepMin": minuti interi di preparazione attiva; se il materiale non li dà, una tua stima prudente.\n' +
-      '- "cookMin": minuti interi, la somma dei tempi di cottura che scrivi nei passaggi, compresi quelli stimati con "circa"; ' +
-      "le cotture fatte in contemporanea contano una volta sola; null solo se la ricetta non prevede cottura.\n" +
-      '- "qty": numero con il punto per i decimali (0.5); per un intervallo usa il valore più alto; null se "q.b." o assente.\n' +
-      '- "unit": una tra g, kg, ml, l, cucchiaio, cucchiaino, tazza, pizzico, spicchio, fetta, pz, foglia, rametto, bustina, vasetto, barattolo, lattina, confezione; ' +
-      'stringa vuota per pezzi interi (2 uova) e per q.b. Converti cup, oz, lb e fl oz in g o ml.\n' +
-      '- "name": l\'ingrediente come lo scriveresti sulla lista della spesa, minuscolo, senza quantità ("farina 00", "uova", "pomodori pelati").\n' +
-      '- "note": come va preparato quell\'ingrediente ("tritato", "a temperatura ambiente"), altrimenti "". Mai a cosa serve.\n' +
-      '- "group": se gli ingredienti sono divisi per preparazione (per la carne, per la salsa, per l\'impasto…), il nome della preparazione con la maiuscola ("Per la salsa barbecue"), ' +
-      'uguale per tutti gli ingredienti di quella preparazione e ripetuto se un ingrediente compare in due preparazioni; "" se la ricetta non ha preparazioni separate. Non scrivere la preparazione in "note".\n' +
-      '- "aisle": reparto del supermercato, uno tra: ' + AISLES.join("; ") + ".\n" +
-      '- "steps": passaggi dettagliati e in ordine, come in un buon libro di cucina, senza numeri iniziali, un\'azione principale per passaggio. ' +
-      'Ogni passaggio nomina gli ingredienti che usa: mai "tutti gli ingredienti" o "gli ingredienti della salsa", elencali per nome. ' +
-      "Non ripetere le dosi: sono già nella lista e cambiano con le porzioni (frazioni come \"metà del burro\" vanno bene). " +
-      "Se il materiale è sbrigativo, amplialo con le indicazioni pratiche che servono a chi cucina: recipienti, fuoco, consistenza da ottenere, come capire che è pronto. " +
-      'Tempi e temperature che il materiale non dà aggiungili solo se servono, preceduti da "circa".\n' +
-      // Gemini Flash-Lite, given only "Seconda cottura: 250 gradi 10 min", wrote ribs baked 10 minutes in all (8 December).
-      '- Se il materiale nomina una fase senza descriverla (per esempio una "seconda cottura" senza la prima), aggiungi i passaggi che mancano ' +
-      'come li farebbe un cuoco esperto, con tempi e temperature preceduti da "circa", e scrivi nelle note che quei valori sono indicativi.\n' +
-      '- "grams": peso in grammi della dose di quell\'ingrediente; per pezzi, cucchiai, pizzichi e q.b. stimalo dalla ricetta.\n' +
-      '- "eaten": parte della dose che finisce davvero nel piatto, da 0 a 1: di solito 1; meno per l\'olio di frittura, la panatura o la pastella che avanzano, ' +
-      "le marinate e il sale dell'acqua di cottura che si buttano.\n" +
-      '- "per100": valori per 100 g dell\'ingrediente come lo compri: kcal, proteine (protein), carboidrati (carbs) e grassi (fat), numeri.\n' +
-      '- "nutrition": tua stima per UNA porzione: kcal, proteine (protein), carboidrati (carbs) e grassi (fat) in grammi, numeri interi; serve solo se i valori degli ingredienti mancano.\n' +
-      '- "notes": consigli, varianti o conservazione presenti nel materiale, altrimenti "".\n' +
-      "- Se ci sono più ricette, trascrivi solo la prima. Ignora commenti, hashtag e testo che non riguarda la ricetta.\n" +
-      '- Se nel materiale non c\'è una ricetta, rispondi {"error": "spiegazione breve in italiano"}.\n' +
-      "Testo incollato:\n<<<\n" + (t || "(nessun testo)") + "\n>>>"
-    );
-  }
-
-  function tilePlan(w, h, maxTiles) {
-    if (!(w > 0 && h > 0) || h / w <= 2) return [{ y: 0, h: h > 0 ? h : 0 }];
-    let tileH = Math.round(w * 1.6);
-    const ov = Math.round(tileH * 0.06);
-    let n = Math.ceil((h - ov) / (tileH - ov));
-    if (n > maxTiles) {
-      n = Math.max(1, maxTiles | 0);
-      tileH = Math.ceil((h + (n - 1) * ov) / n);
-    }
-    if (n <= 1) return [{ y: 0, h: h }];
-    const step = (h - tileH) / (n - 1);
-    const out = [];
-    for (let i = 0; i < n; i++) out.push({ y: Math.round(i * step), h: tileH });
     return out;
   }
 
@@ -608,9 +540,8 @@
     return found ? Math.round(sum) : null;
   }
 
-  // A recipe Claude has already transcribed (in the Claude project, when Gemini is not available):
-  // the JSON object of the transcription prompt with "mestolo": 1, pasted as it is or with the code
-  // fence and some words around it. Anything else is material for Gemini: null.
+  // A recipe Claude has transcribed (tools/claude-rules.mjs says how): the JSON object with "mestolo": 1,
+  // pasted as it is or with the code fence and some words around it. Anything else: null.
   function readyRecipe(text) {
     const s = String(text == null ? "" : text);
     const a = s.indexOf("{");
@@ -631,7 +562,7 @@
 
   const api = {
     normText, parseNum, canonUnit, formatQty, scaleQty, matchesSearch, newId, UNITS,
-    COURSES, AISLES, MEALS, normalizeRecipe, parseIngredientLine, buildTranscribePrompt, tilePlan,
+    COURSES, AISLES, MEALS, normalizeRecipe, parseIngredientLine,
     dateKey, parseKey, addDays, mondayOf, weekDays, weekLabel, dayLabel, MONTHS,
     buildGrocery, groceryLine, groceryText, dayKcal, ingredientKey, groupIngredients,
     authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition, readyRecipe,
