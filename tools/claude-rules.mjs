@@ -10,19 +10,29 @@ import { fileURLToPath } from "node:url";
 const L = createRequire(import.meta.url)("../src/logic.js");
 
 const EXAMPLE =
-  '{"mestolo": 1, "title": "Pasta e ceci", "author": "", "course": "Primo", "servings": 2, "prepMin": 10, "cookMin": 25,\n' +
+  '{"mestolo": 1, "title": "Pasta e ceci", "author": "", "course": "Primo", "servings": 2, "prepMin": 5, "cookMin": 23,\n' +
   ' "ingredients": [{"qty": 160, "unit": "g", "name": "ditalini", "note": "", "aisle": "Pasta, riso e cereali", "group": "",\n' +
   '   "grams": 160, "eaten": 1, "per100": {"kcal": 353, "protein": 12, "carbs": 71, "fat": 1.5}},\n' +
-  '   {"qty": 1, "unit": "spicchio", "name": "aglio", "note": "schiacciato", "aisle": "Frutta e verdura", "group": "Per il soffritto",\n' +
+  '   {"qty": 1, "unit": "barattolo", "name": "ceci lessati", "note": "scolati e sciacquati", "aisle": "Dispensa", "group": "",\n' +
+  '   "grams": 240, "eaten": 1, "per100": {"kcal": 119, "protein": 7, "carbs": 16, "fat": 2.4}},\n' +
+  '   {"qty": 500, "unit": "ml", "name": "brodo vegetale", "note": "caldo", "aisle": "Dispensa", "group": "",\n' +
+  '   "grams": 500, "eaten": 1, "per100": {"kcal": 5, "protein": 0.3, "carbs": 0.5, "fat": 0.2}},\n' +
+  '   {"qty": 2, "unit": "cucchiaio", "name": "olio extravergine", "note": "", "aisle": "Spezie e condimenti", "group": "",\n' +
+  '   "grams": 20, "eaten": 1, "per100": {"kcal": 884, "protein": 0, "carbs": 0, "fat": 100}},\n' +
+  '   {"qty": 1, "unit": "spicchio", "name": "aglio", "note": "schiacciato", "aisle": "Frutta e verdura", "group": "",\n' +
   '   "grams": 3, "eaten": 1, "per100": {"kcal": 149, "protein": 6, "carbs": 33, "fat": 0.5}}],\n' +
-  ' "steps": ["In una pentola scalda l\'olio con l\'aglio schiacciato a fuoco medio, finché l\'aglio è dorato."],\n' +
-  ' "nutrition": {"kcal": 520, "protein": 21, "carbs": 80, "fat": 12}, "notes": ""}';
+  ' "steps": ["In una pentola scalda l\'olio extravergine con l\'aglio schiacciato a fuoco medio per circa 3 minuti, finché l\'aglio è dorato, poi togli l\'aglio.",\n' +
+  '   "Aggiungi i ceci lessati e il brodo vegetale, porta a bollore e cuoci circa 10 minuti.",\n' +
+  '   "Schiaccia metà dei ceci con una forchetta, così la minestra diventa cremosa.",\n' +
+  '   "Versa i ditalini e cuocili nella minestra per circa 10 minuti, mescolando spesso, finché sono al dente."],\n' +
+  ' "nutrition": {"kcal": 528, "protein": 19, "carbs": 78, "fat": 15}, "notes": ""}';
 
 function rules() {
   return [
     "Scrivi tutto in italiano: se la ricetta è in un'altra lingua, traducila.",
     "Se ricevi un link, apri la pagina e trascrivi la ricetta che contiene. Se non riesci ad aprirla o la ricetta non c'è " +
-      "(capita con Instagram e Facebook, che chiedono l'accesso), rispondi con l'errore e chiedi lo screenshot della descrizione del post.",
+      "(capita con Instagram e Facebook, che chiedono l'accesso), rispondi " +
+      '{"mestolo": 1, "error": "Non riesco ad aprire il link: mandami lo screenshot della descrizione del post."}.',
     '"author": chi ha creato la ricetta, come compare nel materiale: nome e cognome della persona (chef, creator, autore del libro o del blog) se si vedono, ' +
       'altrimenti il nome dell\'account con la @; "" se non c\'è. Non usare chi ha commentato, chi è taggato o il nome del sito. ' +
       'Unica eccezione: le ricette di GialloZafferano, dal sito o dai suoi screenshot, hanno come autore "GialloZafferano".',
@@ -67,7 +77,7 @@ Usa queste istruzioni quando Simone ti manda uno o più screenshot, una foto, un
 
 ## Cosa rispondere
 
-Un solo blocco di codice json e nient'altro: niente introduzione, niente commenti, niente etichette di certezza. Simone lo copia con il tasto Copia e in Mestolo tocca "Incolla la ricetta di Claude": l'app lo salva così com'è.
+Un solo blocco di codice json e nient'altro, scritto direttamente nella risposta e mai in un artifact o in un file: niente introduzione, niente commenti, niente etichette di certezza. Simone lo copia con il tasto Copia e in Mestolo tocca "Incolla la ricetta di Claude": l'app lo salva così com'è.
 
 Il primo campo è sempre \`"mestolo": 1\`: senza, l'app non riconosce la ricetta. Se gli screenshot sono più di uno, sono parti della stessa ricetta, nell'ordine in cui arrivano.
 

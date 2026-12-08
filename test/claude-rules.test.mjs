@@ -23,7 +23,7 @@ test("the example in the instructions is a recipe the app saves, with calculated
   assert.ok(out && !out.error, "readyRecipe");
   const r = L.normalizeRecipe(Object.assign({}, out, { source: "claude" }), 1);
   assert.equal(r.source, "claude");
-  assert.equal(r.ingredients.length, 2);
+  assert.equal(r.ingredients.length, out.ingredients.length);
   const n = L.computeNutrition(r.ingredients, out.ingredients, r.servings);
   assert.ok(n && Number.isFinite(n.kcal) && n.kcal > 0, JSON.stringify(n));
 });
@@ -47,4 +47,21 @@ test("the instructions cover links and GialloZafferano, and no longer mention Ge
   assert.match(doc, /Instagram e Facebook/);
   assert.match(doc, /"GialloZafferano"/);
   assert.doesNotMatch(doc, /gemini/i);
+});
+
+test("the example uses every ingredient it lists, lists what its steps use, and its nutrition matches its values", () => {
+  const out = JSON.parse(example());
+  const steps = out.steps.join(" ").toLowerCase();
+  for (const i of out.ingredients) assert.ok(steps.includes(i.name.split(" ")[0]), "unused: " + i.name);
+  for (const w of ["olio", "burro", "sale", "acqua", "pepe"]) {
+    if (steps.includes(w)) assert.ok(out.ingredients.some((i) => i.name.includes(w)), "not listed: " + w);
+  }
+  const r = L.normalizeRecipe(Object.assign({}, out, { source: "claude" }), 1);
+  const n = L.computeNutrition(r.ingredients, out.ingredients, r.servings);
+  assert.ok(Math.abs(n.kcal - out.nutrition.kcal) <= out.nutrition.kcal * 0.05, n.kcal + " vs " + out.nutrition.kcal);
+});
+
+test("a link that does not open gets its error inside the json block, and the block is never an artifact", () => {
+  assert.match(doc, /\{"mestolo": 1, "error": "Non riesco ad aprire il link/);
+  assert.match(doc, /mai in un artifact/);
 });

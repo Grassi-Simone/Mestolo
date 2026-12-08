@@ -164,6 +164,28 @@ def task6(browser):
     expect(clip.locator("h1.r-title")).to_have_text("Vellutata dagli appunti", timeout=5000)
     clip.wait_for_timeout(300)
     assert len(stored_titled(clip, "Vellutata dagli appunti")) == 1
+    # the same answer again (a clipboard nobody refreshed) asks before saving a copy
+    clip.evaluate("location.hash = '#importa'")
+    expect(clip.locator("[data-act='imp-paste']")).to_be_visible(timeout=5000)
+    clip.click("[data-act='imp-paste']")
+    expect(clip.locator(".sheet-q")).to_contain_text("già nel ricettario", timeout=5000)
+    clip.click("[data-act='close-sheet']")
+    clip.wait_for_timeout(300)
+    assert len(stored_titled(clip, "Vellutata dagli appunti")) == 1
+    clip.click("[data-act='imp-paste']")
+    clip.click("[data-act='confirm-ok']")
+    expect(clip.locator("h1.r-title")).to_have_text("Vellutata dagli appunti", timeout=5000)
+    clip.wait_for_timeout(300)
+    assert len(stored_titled(clip, "Vellutata dagli appunti")) == 2
+
+    # clipboard blocked for good: the message says which button to use, and the big one saves the box too
+    blk = open_page(browser, hash_="#importa", opts={"clip": {"deny": True}})
+    expect(blk.locator("[data-act='imp-paste']")).to_be_visible(timeout=5000)
+    blk.click("[data-act='imp-paste']")
+    expect(blk.locator("#imp-err")).to_contain_text("poi tocca Salva la ricetta")
+    blk.fill("#imp-text", CLAUDE_TEXT.replace("Vellutata di zucca", "Vellutata dal riquadro"))
+    blk.click("[data-act='imp-paste']")
+    expect(blk.locator("h1.r-title")).to_have_text("Vellutata dal riquadro", timeout=5000)
 
     # no permission, or no clipboard API at all: a clear message and the box ready for a long press
     for opt in ({"deny": True}, {"absent": True}):

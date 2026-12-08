@@ -615,7 +615,7 @@
   const imp = { busy: false, text: "" };
   const IMP = {
     notClaude: "Non trovo una ricetta di Claude in quello che hai incollato. Chiedi a Claude di trascriverla per Mestolo e copia tutta la sua risposta.",
-    denied: "Non riesco a leggere gli appunti: tieni premuto nel riquadro qui sotto e scegli Incolla.",
+    denied: "Non riesco a leggere gli appunti: tieni premuto nel riquadro qui sotto, scegli Incolla e poi tocca Salva la ricetta.",
     clipEmpty: "Gli appunti sono vuoti: copia prima la risposta di Claude.",
     boxEmpty: "Incolla prima la risposta di Claude.",
     noContent: "Nella risposta di Claude non ci sono ingredienti né passaggi: chiedigli di riprovare.",
@@ -768,8 +768,10 @@
         if (!navigator.clipboard || typeof navigator.clipboard.readText !== "function") throw new Error("no clipboard");
         text = await navigator.clipboard.readText();
       } catch (e) {
-        impErr(IMP.denied);
+        // Once blocked, Chrome does not ask again: an answer already pasted in the box is the one meant.
         const box = $("#imp-text");
+        if (box && box.value.trim()) return await saveClaude(box.value, IMP.boxEmpty);
+        impErr(IMP.denied);
         if (box) box.focus();
         return;
       }
@@ -789,6 +791,17 @@
     }
   }
 
+  // The same title and the same ingredients: most likely the clipboard still holds an answer pasted before.
+  function recipeKey(x) {
+    const names = (Array.isArray(x.ingredients) ? x.ingredients : []).map((i) => L.normText((i && i.name) || "")).filter(Boolean).sort();
+    return L.normText(x.title || "") + "|" + names.join(",");
+  }
+  function alreadySaved(r) {
+    const k = recipeKey(r);
+    for (const x of state.recipes.values()) if (recipeKey(x) === k) return true;
+    return false;
+  }
+
   // Claude's answer (see L.readyRecipe) becomes a recipe with the usual rules: calories from the
   // ingredients when the answer gives their values, Claude's own estimate otherwise.
   async function saveClaude(text, empty) {
@@ -805,6 +818,7 @@
     r.nutritionSource = calc ? "calcolate" : "stima";
     delete r.id;
     if (!r.ingredients.length && !r.steps.length) return impErr(IMP.noContent);
+    if (alreadySaved(r) && !(await confirmSheet("Questa ricetta è già nel ricettario. La salvo di nuovo?", "Salva di nuovo"))) return;
     const id = L.newId("r");
     state.recipes.set(id, sane(id, r));
     const ok = await writeDoc("ricette/" + id, r);
