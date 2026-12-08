@@ -512,13 +512,18 @@ def task13(browser):
         bar_bg = page.locator("#appbar").evaluate("e => getComputedStyle(e).backgroundColor")
         assert bar_bg == band_bg, (sec, bar_bg, band_bg)
         (hb, sb), (ht, st) = hue_sat(band_bg), hue_sat(tab_color)
-        if sec == "importa":
-            assert sb < 0.25 and st < 0.25, (sec, band_bg, tab_color)
-        else:
-            d = min(abs(hb - ht), 360 - abs(hb - ht))
-            assert sb > 0.3 and st > 0.3 and d < 15, (sec, band_bg, tab_color)
-            hues[sec] = hb
+        # every section has its own colour, Importa included (8 December)
+        d = min(abs(hb - ht), 360 - abs(hb - ht))
+        assert sb > 0.3 and st > 0.3 and d < 15, (sec, band_bg, tab_color)
+        hues[sec] = hb
         shot(page, "13-" + sec)
+    # Impostazioni is light grey, with dark writing
+    page.evaluate("location.hash = '#impostazioni'")
+    expect(page.locator("body")).to_have_attribute("data-sec", "impostazioni")
+    grey = page.locator(".band").first.evaluate("e => getComputedStyle(e).backgroundColor")
+    nums = [int(x) for x in re.findall(r"\d+", grey)[:3]]
+    assert max(nums) - min(nums) < 20 and min(nums) > 180, grey
+    assert page.locator("#appbar").evaluate("e => getComputedStyle(e).backgroundColor") == grey
     names = list(hues)
     for i in range(len(names)):
         for j in range(i + 1, len(names)):
@@ -564,6 +569,54 @@ def task_settings(browser):
 
 
 TASKS["settings"] = task_settings
+
+
+def rgb(hex_):
+    return "rgb(%d, %d, %d)" % tuple(int(hex_[i:i + 2], 16) for i in (1, 3, 5))
+
+
+THEME = 'meta[name="theme-color"]'
+SAME_THEME = "(c) => [...document.querySelectorAll('meta[name=\"theme-color\"]')].every((m) => m.content === c)"
+
+
+def task_colori(browser):
+    """Android's status bar (theme-color) takes the band of each section; Importa is eggplant, Impostazioni light grey."""
+    want = {
+        "light": {"#ricette": "#cf3227", "#autori": "#2b7448", "#importa": "#6b3fa0", "#piano": "#f4c534", "#spesa": "#1f66c8", "#impostazioni": "#e6e1dc"},
+        "dark": {"#ricette": "#8f231b", "#autori": "#1f5a39", "#importa": "#4a2a70", "#piano": "#b88a00", "#spesa": "#1d4b91", "#impostazioni": "#cfc8c2"},
+    }
+    for scheme, sections in want.items():
+        page = open_page(browser, scheme=scheme)
+        expect(page.locator(".card").first).to_be_visible(timeout=5000)
+        assert page.locator(THEME).count() >= 1
+        for h, color in sections.items():
+            page.evaluate("(h) => { location.hash = h; }", h)
+            page.wait_for_function(SAME_THEME, arg=color, timeout=3000)
+            band = page.evaluate("getComputedStyle(document.querySelector('#appbar')).backgroundColor")
+            assert band == rgb(color), (scheme, h, band, color)
+        pill = page.evaluate("getComputedStyle(document.querySelector('#tabs a.tab-add .ic')).backgroundColor")
+        assert pill == rgb(sections["#importa"]), (scheme, pill)
+        # a recipe belongs to Ricette, an author's page to Autori
+        page.evaluate("location.hash = '#r-rcarbonara1'")
+        page.wait_for_function(SAME_THEME, arg=sections["#ricette"], timeout=3000)
+        page.evaluate("location.hash = '#autore-nonnapina'")
+        page.wait_for_function(SAME_THEME, arg=sections["#autori"], timeout=3000)
+        if scheme == "light":
+            # the phone switching to dark mode while the app is open
+            page.emulate_media(color_scheme="dark")
+            page.wait_for_function(SAME_THEME, arg=want["dark"]["#autori"], timeout=3000)
+            page.emulate_media(color_scheme="light")
+        for h in ("#importa", "#impostazioni"):
+            page.evaluate("(h) => { location.hash = h; }", h)
+            page.wait_for_timeout(300)
+            shot(page, "colori-" + h[1:] + "-" + scheme)
+        page.context.close()
+    # the navigation bar at the bottom takes the manifest's theme_color, the same on every page: black
+    manifest = json.loads((ROOT / "public" / "manifest.webmanifest").read_text())
+    assert manifest["theme_color"] == "#1b1513", manifest["theme_color"]
+
+
+TASKS["colori"] = task_colori
 
 
 def main():

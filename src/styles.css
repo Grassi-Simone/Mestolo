@@ -12,6 +12,8 @@
   --yellow:#8a6400;--yellow-band:#f4c534;--yellow-on:#2a1f00;--yellow-soft:#fdf0c4;
   --blue:#1f66c8;--blue-band:#1f66c8;--blue-on:#ffffff;--blue-soft:#e1ecfb;
   --neutral:#1f1a18;--neutral-band:#1f1a18;--neutral-on:#ffffff;--neutral-soft:#ece6e2;
+  --purple:#6b3fa0;--purple-band:#6b3fa0;--purple-on:#ffffff;--purple-soft:#efe7fa;
+  --gray:#5f5954;--gray-band:#e6e1dc;--gray-on:#1f1a18;--gray-soft:#f1eeeb;
   --basil:#2b7448;--basil-soft:#e2f1e7;--oil:#b98300;--oil-soft:#fbefc9;
   --c-colazione:#f6d48b;--c-antipasto:#cfe0b7;--c-primo:#f6b8a4;--c-secondo:#e2c0a8;--c-contorno:#bfe0bb;
   --c-unico:#efcf9c;--c-dolce:#f5c3d4;--c-spuntino:#f8e09e;--c-bevanda:#bfe0ec;--c-altro:#e6dfd8;
@@ -25,6 +27,8 @@
   --yellow:#f2c443;--yellow-band:#b88a00;--yellow-on:#1f1600;--yellow-soft:#3a3014;
   --blue:#6aa6ff;--blue-band:#1d4b91;--blue-on:#eef5ff;--blue-soft:#172a45;
   --neutral:#f6eee8;--neutral-band:#3a302c;--neutral-on:#f6eee8;--neutral-soft:#302723;
+  --purple:#c4a5f5;--purple-band:#4a2a70;--purple-on:#f3ecff;--purple-soft:#2a2036;
+  --gray:#d6d0cb;--gray-band:#cfc8c2;--gray-on:#1f1a18;--gray-soft:#34302d;
   --basil:#6cc994;--basil-soft:#183324;--oil:#f2c443;--oil-soft:#3a3014;
   --c-colazione:#5b4719;--c-antipasto:#33462a;--c-primo:#5f2a21;--c-secondo:#4f3425;--c-contorno:#284a2d;
   --c-unico:#584322;--c-dolce:#5b2b3c;--c-spuntino:#584a1f;--c-bevanda:#22434f;--c-altro:#3b3330}}
@@ -36,6 +40,8 @@
   --yellow:#f2c443;--yellow-band:#b88a00;--yellow-on:#1f1600;--yellow-soft:#3a3014;
   --blue:#6aa6ff;--blue-band:#1d4b91;--blue-on:#eef5ff;--blue-soft:#172a45;
   --neutral:#f6eee8;--neutral-band:#3a302c;--neutral-on:#f6eee8;--neutral-soft:#302723;
+  --purple:#c4a5f5;--purple-band:#4a2a70;--purple-on:#f3ecff;--purple-soft:#2a2036;
+  --gray:#d6d0cb;--gray-band:#cfc8c2;--gray-on:#1f1a18;--gray-soft:#34302d;
   --basil:#6cc994;--basil-soft:#183324;--oil:#f2c443;--oil-soft:#3a3014;
   --c-colazione:#5b4719;--c-antipasto:#33462a;--c-primo:#5f2a21;--c-secondo:#4f3425;--c-contorno:#284a2d;
   --c-unico:#584322;--c-dolce:#5b2b3c;--c-spuntino:#584a1f;--c-bevanda:#22434f;--c-altro:#3b3330}
@@ -44,7 +50,8 @@ body{--sec:var(--red);--sec-band:var(--red-band);--sec-on:var(--red-on);--sec-so
 body[data-sec=autori]{--sec:var(--green);--sec-band:var(--green-band);--sec-on:var(--green-on);--sec-soft:var(--green-soft)}
 body[data-sec=piano]{--sec:var(--yellow);--sec-band:var(--yellow-band);--sec-on:var(--yellow-on);--sec-soft:var(--yellow-soft)}
 body[data-sec=spesa]{--sec:var(--blue);--sec-band:var(--blue-band);--sec-on:var(--blue-on);--sec-soft:var(--blue-soft)}
-body[data-sec=importa],body[data-sec=impostazioni]{--sec:var(--neutral);--sec-band:var(--neutral-band);--sec-on:var(--neutral-on);--sec-soft:var(--neutral-soft)}
+body[data-sec=importa]{--sec:var(--purple);--sec-band:var(--purple-band);--sec-on:var(--purple-on);--sec-soft:var(--purple-soft)}
+body[data-sec=impostazioni]{--sec:var(--gray);--sec-band:var(--gray-band);--sec-on:var(--gray-on);--sec-soft:var(--gray-soft)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;scroll-padding-top:16px}
@@ -302,14 +309,14 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 #tabs a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;border-radius:14px;color:var(--muted);text-decoration:none;font-size:13px;font-weight:600}
 #tabs a[data-tab=ricette]{--t:var(--red);--ts:var(--red-soft)}
 #tabs a[data-tab=autori]{--t:var(--green);--ts:var(--green-soft)}
-#tabs a[data-tab=importa]{--t:var(--neutral);--ts:var(--neutral-soft)}
+#tabs a[data-tab=importa]{--t:var(--purple);--ts:var(--purple-soft)}
 #tabs a[data-tab=piano]{--t:var(--yellow);--ts:var(--yellow-soft)}
 #tabs a[data-tab=spesa]{--t:var(--blue);--ts:var(--blue-soft)}
 #tabs a{color:var(--t)}
 #tabs a .ic{width:48px;height:30px;padding:3px 12px;border-radius:15px}
 #tabs a.on .ic{background:var(--ts)}
 #tabs a.on span{font-weight:800}
-#tabs a.tab-add .ic{background:var(--neutral-band);color:var(--neutral-on)}
+#tabs a.tab-add .ic{background:var(--purple-band);color:var(--purple-on)}
 #tabs a.tab-add.on .ic{box-shadow:0 0 0 3px var(--ts)}
 body.ro #tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
 body.ro #tabs [data-tab=importa]{display:none}

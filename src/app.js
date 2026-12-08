@@ -169,11 +169,25 @@
     state.param = p;
     const tab = r === "ricetta" || r === "modifica" ? "ricette" : r === "autore" ? "autori" : r;
     document.body.dataset.sec = tab;
+    paintBars();
     for (const a of $$("#tabs a")) a.classList.toggle("on", a.dataset.tab === tab);
     mount();
     window.scrollTo(0, 0);
   }
   window.addEventListener("hashchange", onRoute);
+
+  // Android paints its status bar with theme-color: it takes the band of the section on screen, in the
+  // phone's light or dark mode. The navigation bar at the bottom follows the manifest's theme_color
+  // instead, the same for every page.
+  function paintBars() {
+    const c = getComputedStyle(document.body).getPropertyValue("--sec-band").trim();
+    if (!c) return;
+    for (const m of $$('meta[name="theme-color"]')) if (m.getAttribute("content") !== c) m.setAttribute("content", c);
+  }
+  if (window.matchMedia) {
+    const dark = window.matchMedia("(prefers-color-scheme: dark)");
+    if (dark.addEventListener) dark.addEventListener("change", paintBars);
+  }
 
   function mount() {
     if (state.mode === "noruntime" || state.mode === "signedout") return (view.innerHTML = noticeHTML());
