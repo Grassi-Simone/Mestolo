@@ -1,6 +1,22 @@
 // In-memory stand-in for Mestolo's runtime (db, sample, assets, user): same interface as src/runtime. Test-only.
 (function () {
   const opts = window.__MOCK || {};
+  // A fake clipboard for the import checks: {text} is what was copied, {deny} a refused permission,
+  // {absent} a browser without the Clipboard API.
+  if (opts.clip) {
+    const c = opts.clip;
+    const clipboard = c.absent
+      ? undefined
+      : {
+          readText: async () => {
+            await new Promise((r) => setTimeout(r, 50));
+            if (c.deny) throw new DOMException("Read permission denied.", "NotAllowedError");
+            return c.text;
+          },
+          writeText: async () => {},
+        };
+    Object.defineProperty(navigator, "clipboard", { configurable: true, get: () => clipboard });
+  }
   const store = new Map();
   const listeners = new Set();
   const meta = { fromCache: false, hasPendingWrites: false };

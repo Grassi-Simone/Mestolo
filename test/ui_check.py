@@ -95,74 +95,98 @@ def task5(browser):
     expect(out.locator(".notice")).to_contain_text("Chrome", timeout=5000)
 
 
-def make_png(path, w, h):
-    import struct, zlib
-    rows = b"".join(b"\x00" + bytes(((x * 7 + y) % 256 if (y // 40) % 2 else 245) for x in range(w) for _ in range(3)) for y in range(h))
-    def chunk(t, d):
-        c = struct.pack(">I", len(d)) + t + d
-        return c + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
-    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
-    path.write_bytes(png)
+CLAUDE = {
+    "mestolo": 1, "title": "Vellutata di zucca", "author": "Chef Pinco", "course": "Primo", "servings": 2, "prepMin": 15, "cookMin": 30,
+    "ingredients": [
+        {"qty": 500, "unit": "g", "name": "zucca", "note": "a cubetti", "aisle": "Frutta e verdura", "group": "",
+         "grams": 500, "eaten": 1, "per100": {"kcal": 26, "protein": 1, "carbs": 6.5, "fat": 0.1}},
+        {"qty": 1, "unit": "", "name": "cipolla", "note": "", "aisle": "Frutta e verdura", "group": "",
+         "grams": 100, "eaten": 1, "per100": {"kcal": 40, "protein": 1, "carbs": 9, "fat": 0.1}},
+        {"qty": 2, "unit": "cucchiaio", "name": "olio extravergine", "note": "", "aisle": "Dispensa", "group": "",
+         "grams": 20, "eaten": 1, "per100": {"kcal": 884, "protein": 0, "carbs": 0, "fat": 100}},
+    ],
+    "steps": ["1. Soffriggi la cipolla nell'olio.", "2. Aggiungi la zucca e cuoci circa 30 minuti.", "3. Frulla."],
+    "nutrition": {"kcal": 999, "protein": 1, "carbs": 1, "fat": 1}, "notes": "",
+}
+# Claude's whole answer as the Copy button gives it: a few words around the json block.
+CLAUDE_TEXT = "Ecco la ricetta per Mestolo:\n```json\n" + json.dumps(CLAUDE, ensure_ascii=False) + "\n```\nBuon appetito!"
+
+
+def stored_titled(page, title):
+    return json.loads(page.evaluate(
+        "JSON.stringify([...window.__mockStore.entries()].filter(([k, v]) => k.startsWith('ricette/') && v.title === %s))" % json.dumps(title)))
 
 
 def task6(browser):
     page = open_page(browser, hash_="#importa")
-    expect(page.locator("#imp-text")).to_be_visible(timeout=5000)
+    expect(page.locator("[data-act='imp-paste']")).to_be_visible(timeout=5000)
+    expect(page.locator("#imp-text")).to_be_visible()
+    expect(page.locator("#imp-files")).to_have_count(0)
+    expect(page.locator("#imp-author")).to_have_count(0)
     shot(page, "6-importa")
-    page.click("[data-act='transcribe']")
-    expect(page.locator("#imp-err")).to_contain_text("Incolla")
-    page.fill("#imp-text", "VELLUTATA DI ZUCCA\n800 g zucca, 1 cipolla, mezzo litro di brodo. Frulla tutto. #autunno")
-    expect(page.locator("#work")).to_be_hidden()
-    page.click("[data-act='transcribe']")
-    expect(page.locator("#work")).to_be_visible()
-    expect(page.locator("[data-act='transcribe']")).to_be_hidden()
-    shot(page, "6-lavoro")
+    # the box: empty, any text, a link, Claude's own error
+    page.click("[data-act='imp-save']")
+    expect(page.locator("#imp-err")).to_contain_text("Incolla prima la risposta di Claude")
+    for junk in ("VELLUTATA DI ZUCCA\n800 g zucca, 1 cipolla. Frulla tutto. #autunno", "https://www.instagram.com/p/abc123/"):
+        page.fill("#imp-text", junk)
+        page.click("[data-act='imp-save']")
+        expect(page.locator("#imp-err")).to_contain_text("Non trovo una ricetta di Claude")
+        expect(page.locator("#imp-text")).to_have_value(junk)
+    page.fill("#imp-text", '```json\n{"mestolo": 1, "error": "Non vedo una ricetta."}\n```')
+    page.click("[data-act='imp-save']")
+    expect(page.locator("#imp-err")).to_contain_text("Non vedo una ricetta.")
+    # what is typed in the box survives a trip to another page
+    page.fill("#imp-text", "bozza")
+    page.evaluate("location.hash = '#ricette'")
+    expect(page.locator(".card").first).to_be_visible(timeout=5000)
+    page.evaluate("location.hash = '#importa'")
+    expect(page.locator("#imp-text")).to_have_value("bozza", timeout=5000)
+    # Claude's answer pasted in the box is saved as it is
+    page.fill("#imp-text", CLAUDE_TEXT)
+    page.click("[data-act='imp-save']")
     expect(page.locator("h1.r-title")).to_have_text("Vellutata di zucca", timeout=5000)
     expect(page.locator("#toast")).to_contain_text("Ricetta salvata")
-    assert "<<<\nVELLUTATA DI ZUCCA" in page.evaluate("window.__lastPrompt")
-    entries = json.loads(page.evaluate("JSON.stringify([...window.__mockStore.entries()].filter(([k, v]) => v.title === 'Vellutata di zucca'))"))
+    expect(page.get_by_text("Trascritta con Claude")).to_be_visible()
+    entries = stored_titled(page, "Vellutata di zucca")
     assert len(entries) == 1, entries
     path, doc = entries[0]
     assert re.match(r"^ricette/r[a-z0-9]+$", path), path
-    assert doc["source"] == "testo" and doc["course"] == "Primo" and doc["servings"] == 4, doc
-    assert doc["ingredients"][2]["qty"] == 0.5 and doc["ingredients"][2]["unit"] == "l", doc["ingredients"]
-    assert doc["steps"][0] == "Soffriggi la cipolla.", doc["steps"]
+    assert doc["source"] == "claude" and doc["author"] == "Chef Pinco" and doc["course"] == "Primo", doc
+    assert doc["nutritionSource"] == "calcolate" and doc["steps"][0] == "Soffriggi la cipolla nell'olio.", doc
     shot(page, "6-salvata")
+    page.evaluate("location.hash = '#importa'")
+    expect(page.locator("#imp-text")).to_have_value("", timeout=5000)
 
-    tall = SHOTS / "tall.png"
-    make_png(tall, 400, 1600)
-    shots = open_page(browser, hash_="#importa")
-    expect(shots.locator("#imp-files")).to_be_attached(timeout=5000)
-    shots.set_input_files("#imp-files", str(tall))
-    expect(shots.locator(".thumb")).to_have_count(1)
-    shots.click("[data-act='transcribe']")
-    expect(shots.locator("h1.r-title")).to_have_text("Vellutata di zucca", timeout=8000)
-    n = shots.evaluate("window.__lastImages")
-    assert n == 3, f"expected 3 tiles for a 400x1600 screenshot, got {n}"
+    # the button reads the clipboard, and two quick taps save one recipe
+    clip = open_page(browser, hash_="#importa", opts={"clip": {"text": CLAUDE_TEXT.replace("Vellutata di zucca", "Vellutata dagli appunti")}})
+    expect(clip.locator("[data-act='imp-paste']")).to_be_visible(timeout=5000)
+    clip.dblclick("[data-act='imp-paste']")
+    expect(clip.locator("h1.r-title")).to_have_text("Vellutata dagli appunti", timeout=5000)
+    clip.wait_for_timeout(300)
+    assert len(stored_titled(clip, "Vellutata dagli appunti")) == 1
 
-    link = open_page(browser, hash_="#importa")
-    expect(link.locator("#imp-text")).to_be_visible(timeout=5000)
-    link.fill("#imp-text", "https://www.tiktok.com/@chef/video/123")
-    link.click("[data-act='transcribe']")
-    expect(link.locator("#imp-err")).to_contain_text("link")
-    assert link.evaluate("window.__lastPrompt === undefined"), "a bare link must not reach Gemini"
+    # no permission, or no clipboard API at all: a clear message and the box ready for a long press
+    for opt in ({"deny": True}, {"absent": True}):
+        no = open_page(browser, hash_="#importa", opts={"clip": opt})
+        expect(no.locator("[data-act='imp-paste']")).to_be_visible(timeout=5000)
+        no.click("[data-act='imp-paste']")
+        expect(no.locator("#imp-err")).to_contain_text("tieni premuto nel riquadro")
+        expect(no.locator("#imp-text")).to_be_focused()
 
-    bad = open_page(browser, hash_="#importa", opts={"sampleReply": {"error": "Non vedo una ricetta."}})
-    expect(bad.locator("#imp-text")).to_be_visible(timeout=5000)
-    bad.fill("#imp-text", "ciao")
-    bad.click("[data-act='transcribe']")
-    expect(bad.locator("#imp-err")).to_contain_text("Non vedo una ricetta.")
-    expect(bad.locator("#imp-text")).to_have_value("ciao")
+    empty = open_page(browser, hash_="#importa", opts={"clip": {"text": "  "}})
+    expect(empty.locator("[data-act='imp-paste']")).to_be_visible(timeout=5000)
+    empty.click("[data-act='imp-paste']")
+    expect(empty.locator("#imp-err")).to_contain_text("Gli appunti sono vuoti")
 
-    lim = open_page(browser, hash_="#importa", opts={"sampleError": {"code": "rate_limited", "reason": "usage_limit", "message": "x"}})
-    expect(lim.locator("#imp-text")).to_be_visible(timeout=5000)
-    lim.fill("#imp-text", "pasta")
-    lim.click("[data-act='transcribe']")
-    expect(lim.locator("#imp-err")).to_contain_text("trascrizioni gratuite di oggi")
+    hollow = open_page(browser, hash_="#importa", opts={"clip": {"text": json.dumps({"mestolo": 1, "title": "Vuota"})}})
+    expect(hollow.locator("[data-act='imp-paste']")).to_be_visible(timeout=5000)
+    hollow.click("[data-act='imp-paste']")
+    expect(hollow.locator("#imp-err")).to_contain_text("non ci sono ingredienti né passaggi")
 
-    off = open_page(browser, hash_="#importa", opts={"noSample": True})
-    expect(off.locator(".imp-off")).to_contain_text("non è disponibile", timeout=5000)
-    expect(off.locator(".imp-off a[href='#nuova']")).to_be_visible()
+    # read only: Importa is not reachable, the recipes show instead
+    ro = open_page(browser, hash_="#importa", opts={"readOnly": True})
+    expect(ro.locator(".card").first).to_be_visible(timeout=5000)
+    expect(ro.locator("[data-act='imp-paste']")).to_have_count(0)
 
 
 def stored_plan(page, offset_weeks=0):
@@ -343,17 +367,10 @@ def task10(browser):
     d.click("[data-act='save']")
     expect(d.locator(".by a")).to_contain_text("Nonna Pina Rossi")
 
-    imp = open_page(browser, hash_="#importa")
-    expect(imp.locator("#imp-author")).to_be_visible(timeout=5000)
-    imp.fill("#imp-text", "zuppa")
-    imp.fill("#imp-author", "Mario Rossi")
-    imp.click("[data-act='transcribe']")
+    imp = open_page(browser, hash_="#importa", opts={"clip": {"text": CLAUDE_TEXT.replace("Chef Pinco", "Mario Rossi")}})
+    expect(imp.locator("[data-act='imp-paste']")).to_be_visible(timeout=5000)
+    imp.click("[data-act='imp-paste']")
     expect(imp.locator(".by a")).to_contain_text("Mario Rossi", timeout=5000)
-    imp2 = open_page(browser, hash_="#importa")
-    expect(imp2.locator("#imp-text")).to_be_visible(timeout=5000)
-    imp2.fill("#imp-text", "zuppa")
-    imp2.click("[data-act='transcribe']")
-    expect(imp2.locator(".by a")).to_contain_text("Chef Pinco", timeout=5000)
 
     ro = open_page(browser, opts={"readOnly": True}, hash_="#autore-nonnapina")
     expect(ro.locator("h1")).to_have_text("Nonna Pina", timeout=5000)
@@ -506,22 +523,6 @@ TASKS = {"5": task5, "6": task6, "7": task7, "8": task8, "9": task9, "10": task1
 
 
 def task_gemini(browser):
-    cases = [
-        ({"code": "no_key"}, "Per trascrivere serve la chiave di Gemini"),
-        ({"code": "rate_limited", "reason": "usage_limit"}, "Hai finito le trascrizioni gratuite di oggi"),
-        ({"code": "bad_key"}, "La chiave di Gemini non è valida"),
-        ({"code": "busy"}, "Gemini è sovraccarico"),
-    ]
-    for err, msg in cases:
-        page = open_page(browser, hash_="#importa", opts={"sampleError": err})
-        expect(page.locator("#imp-text")).to_be_visible(timeout=5000)
-        page.fill("#imp-text", "Pasta al pomodoro: 200 g di spaghetti, 300 g di pomodoro. Cuoci e condisci.")
-        page.click("[data-act='transcribe']")
-        expect(page.locator("#imp-err")).to_contain_text(msg, timeout=5000)
-        expect(page.locator("#imp-text")).to_have_value(re.compile("Pasta al pomodoro"))
-        if err["code"] in ("no_key", "bad_key"):
-            expect(page.locator("#imp-err a[href='#impostazioni']")).to_have_count(1)
-        page.context.close()
     s = open_page(browser, hash_="#impostazioni")
     expect(s.locator("#set-key")).to_be_visible(timeout=5000)
     s.fill("#set-key", " CHIAVE-DI-PROVA ")

@@ -45,7 +45,7 @@
     week: L.mondayOf(new Date()), day: L.dateKey(new Date()),
     plan: [], grocery: { checked: {}, extras: [] },
     query: "", course: "", favOnly: false, servings: {}, group: "reparto",
-    can: { write: true, ai: false, images: null, photos: false },
+    can: { write: true, photos: false },
   };
   let db = null, sample = null, assets = null, user = null, settings = null, backup = null;
   const rec = (id) => state.recipes.get(id);
@@ -212,7 +212,6 @@
   function setReadOnly() {
     if (!state.can.write) return;
     state.can.write = false;
-    state.can.ai = false;
     state.can.photos = false;
     document.body.classList.add("ro");
     if (state.route === "importa" || state.route === "modifica") mount();
@@ -304,14 +303,10 @@
   }
 
   function emptyHTML() {
-    const cta = !state.can.write
-      ? ""
-      : state.can.ai
-        ? '<a class="btn primary" href="#importa">' + icon("plus") + "Importa una ricetta</a>"
-        : '<a class="btn primary" href="#nuova">' + icon("edit") + "Scrivi una ricetta</a>";
+    const cta = state.can.write ? '<a class="btn primary" href="#importa">' + icon("plus") + "Importa una ricetta</a>" : "";
     return (
       '<div class="empty"><div class="art c-altro">' + artSvg("Altro") + "</div><h2>Il ricettario è vuoto</h2>" +
-      "<p>Incolla il testo di una ricetta o carica uno screenshot: Gemini la trascrive e la salva qui.</p>" + cta + "</div>"
+      "<p>Fai trascrivere una ricetta a Claude e incollala qui, oppure scrivila a mano.</p>" + cta + "</div>"
     );
   }
 
@@ -615,14 +610,16 @@
     if (assets) for (const a of photos) assets.delete(a).catch(() => {});
   }
 
-  // ---------- import: pasted text or screenshots -> Gemini -> saved recipe ----------
-  // The import draft (text, author, screenshots) lives here, so a trip to Settings to fix the key does not lose it.
-  const imp = { files: [], busy: false, ctl: null, offReason: "", text: "", author: "" };
-  const LADLE =
-    '<svg viewBox="0 0 120 96" aria-hidden="true"><ellipse cx="60" cy="90" rx="40" ry="4" fill="currentColor" opacity=".12"/>' +
-    '<g class="ladle"><path d="M60 6l-5 40" stroke="var(--muted)" stroke-width="5" stroke-linecap="round"/><ellipse cx="54" cy="47" rx="10" ry="5" fill="var(--muted)"/></g>' +
-    '<path d="M22 44h76v24a20 20 0 0 1-20 20H42a20 20 0 0 1-20-20z" fill="var(--sec)"/><rect x="16" y="40" width="88" height="8" rx="4" fill="var(--sec)"/>' +
-    '<path d="M12 54h10M98 54h10" stroke="var(--sec)" stroke-width="5" stroke-linecap="round"/><path d="M36 62h48" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".35"/></svg>';
+  // ---------- import: Claude's answer, pasted -> saved recipe ----------
+  // What is typed in the box lives here, so a trip to another page does not lose it.
+  const imp = { busy: false, text: "" };
+  const IMP = {
+    notClaude: "Non trovo una ricetta di Claude in quello che hai incollato. Chiedi a Claude di trascriverla per Mestolo e copia tutta la sua risposta.",
+    denied: "Non riesco a leggere gli appunti: tieni premuto nel riquadro qui sotto e scegli Incolla.",
+    clipEmpty: "Gli appunti sono vuoti: copia prima la risposta di Claude.",
+    boxEmpty: "Incolla prima la risposta di Claude.",
+    noContent: "Nella risposta di Claude non ci sono ingredienti né passaggi: chiedigli di riprovare.",
+  };
 
   // ---------- settings: Gemini key and model, kept only on this phone ----------
   function mountSettings() {
@@ -765,229 +762,90 @@
   }
 
   function mountImport() {
-    const imgs = state.can.images;
     const intro =
-      '<header class="band"><div class="wrap"><h1>Importa una ricetta</h1><p class="band-sub">Incolla il testo o carica gli screenshot: Gemini trascrive la ricetta e la salva subito. Se qualcosa non torna, la correggi con Modifica.</p></div></header>';
+      '<header class="band"><div class="wrap"><h1>Importa una ricetta</h1><p class="band-sub">Manda a Claude il testo o gli screenshot della ricetta, copia la sua risposta e incollala qui. Se qualcosa non torna, la correggi con Modifica.</p></div></header>';
     if (state.mode === "loading") {
       view.innerHTML = intro + '<div class="wrap"><p class="hint pad-t">Un attimo…</p></div>';
       return;
     }
-    if (!state.can.ai || !sample) {
-      view.innerHTML =
-        intro + '<div class="wrap"><div class="imp imp-off"><p>' + esc(imp.offReason || "La trascrizione non è disponibile qui.") +
-        '</p><a class="btn primary" href="#nuova">' + icon("edit") + "Scrivi a mano</a></div></div>";
-      return;
-    }
     view.innerHTML =
       intro + '<div class="wrap"><div class="imp" id="imp">' +
-      '<label class="field"><span>Testo della ricetta</span><textarea id="imp-text" rows="8" placeholder="Incolla qui la ricetta, anche con commenti e hashtag del post: Gemini tiene solo quello che serve."></textarea></label>' +
-      '<label class="field"><span>Autore (facoltativo)</span><input id="imp-author" list="authors-dl" placeholder="Se lo lasci vuoto, lo legge Gemini dal testo o dallo screenshot" autocomplete="off"></label>' + authorsDatalist() +
-      (imgs
-        ? '<div class="drop" id="drop"><div class="drop-h"><div><b>Screenshot</b><p class="hint">Fino a ' + imgs.maxCount +
-          ' immagini. Quelle molto lunghe vengono divise in pezzi per restare leggibili.</p></div><label class="btn">' + icon("image") +
-          'Aggiungi screenshot<input type="file" id="imp-files" accept="' + esc(imgs.mediaTypes.join(",")) + '" multiple class="sr"></label></div><div class="thumbs" id="thumbs"></div></div>'
-        : '<p class="hint">Gli screenshot non si possono inviare da qui: incolla il testo.</p>') +
+      '<button class="btn primary wide" data-act="imp-paste">' + icon("paste") + "Incolla la ricetta di Claude</button>" +
+      '<p class="hint">La prima volta Chrome ti chiede il permesso di leggere gli appunti.</p>' +
       '<p class="imp-err" id="imp-err" role="alert" hidden></p>' +
-      '<button class="btn primary wide" data-act="transcribe">' + icon("check") + "Trascrivi e salva</button>" +
-      '<div class="work" id="work" hidden>' + LADLE + '<p id="work-msg"></p><small id="work-sub"></small><button class="btn" data-act="stop">' + icon("stop") + "Ferma</button></div>" +
+      '<label class="field"><span>Oppure incolla qui la risposta</span><textarea id="imp-text" rows="6" placeholder="Tieni premuto e scegli Incolla"></textarea></label>' +
+      '<button class="btn" data-act="imp-save">' + icon("check") + "Salva la ricetta</button>" +
       '<p class="hint">Preferisci scriverla tu? <a class="link" href="#nuova">Scrivi a mano</a></p></div></div>';
-    const textBox = $("#imp-text");
-    const authorBox = $("#imp-author");
-    textBox.value = imp.text;
-    authorBox.value = imp.author;
-    textBox.addEventListener("input", () => (imp.text = textBox.value));
-    authorBox.addEventListener("input", () => (imp.author = authorBox.value));
-    renderThumbs();
-    const input = $("#imp-files");
-    if (input)
-      input.addEventListener("change", (e) => {
-        addFiles(e.target.files);
-        e.target.value = "";
-      });
-    const drop = $("#drop");
-    if (drop) {
-      drop.addEventListener("dragover", (e) => e.preventDefault());
-      drop.addEventListener("drop", (e) => {
-        e.preventDefault();
-        addFiles(e.dataTransfer && e.dataTransfer.files);
-      });
-    }
-    $("#imp-text").addEventListener("paste", (e) => {
-      const files = e.clipboardData && e.clipboardData.files;
-      if (files && files.length && state.can.images) {
-        e.preventDefault();
-        addFiles(files);
-      }
-    });
+    const box = $("#imp-text");
+    box.value = imp.text;
+    box.addEventListener("input", () => (imp.text = box.value));
   }
 
-  function impErr(msg, settingsLink) {
+  function impErr(msg) {
     const el = $("#imp-err");
     if (!el) return;
     el.textContent = msg || "";
-    if (msg && settingsLink) {
-      const a = document.createElement("a");
-      a.href = "#impostazioni";
-      a.textContent = "Apri le Impostazioni";
-      el.append(" ", a);
-    }
     el.hidden = !msg;
   }
-  function addFiles(list) {
-    const lim = state.can.images;
-    if (!list || !lim) return;
-    for (const f of Array.from(list)) {
-      if (!/^image\//.test(f.type)) continue;
-      if (imp.files.length >= lim.maxCount) {
-        impErr("Puoi aggiungere al massimo " + lim.maxCount + " screenshot.");
-        break;
-      }
-      imp.files.push({ file: f, url: URL.createObjectURL(f) });
-    }
-    renderThumbs();
-  }
-  function renderThumbs() {
-    const box = $("#thumbs");
-    if (!box) return;
-    box.innerHTML = imp.files
-      .map((x, i) => '<div class="thumb"><img src="' + esc(x.url) + '" alt="Screenshot ' + (i + 1) + '"><button type="button" data-act="thumb-del" data-i="' + i + '" aria-label="Togli screenshot">' + icon("x", "sm") + "</button></div>")
-      .join("");
-  }
-  function setWorking(on, msg, sub) {
-    const w = $("#work");
-    if (!w) return;
-    w.hidden = !on;
-    const btn = $("[data-act='transcribe']");
-    if (btn) btn.hidden = on;
-    $("#imp-text").disabled = on;
-    if (msg) $("#work-msg").textContent = msg;
-    $("#work-sub").textContent = sub || "";
-  }
 
-  async function screenshotBlobs(files, maxCount) {
-    const out = [];
-    for (let i = 0; i < files.length; i++) {
-      let img;
-      try {
-        img = await loadImg(files[i].file);
-      } catch (e) {
-        throw { code: "image_rejected" };
-      }
-      const w = img.naturalWidth;
-      const h = img.naturalHeight;
-      const slots = Math.max(1, maxCount - out.length - (files.length - i - 1));
-      for (const t of L.tilePlan(w, h, slots)) {
-        const s = Math.min(1, 1600 / w);
-        const c = document.createElement("canvas");
-        c.width = Math.max(1, Math.round(w * s));
-        c.height = Math.max(1, Math.round(t.h * s));
-        const ctx = c.getContext("2d");
-        ctx.fillStyle = "#fff";
-        ctx.fillRect(0, 0, c.width, c.height);
-        ctx.drawImage(img, 0, t.y, w, t.h, 0, 0, c.width, c.height);
-        out.push(await canvasBlob(c, 0.9));
-      }
-      URL.revokeObjectURL(img.src);
-    }
-    return out;
-  }
-
-  const AI_OFF = ["not_granted", "sampling_disabled", "not_declared", "capability_disabled", "capability_removed"];
-  // When Gemini cannot transcribe, Claude can: the recipe it writes is pasted here (see readyRecipe).
-  const ORCLAUDE = " Intanto puoi trascriverla con Claude e incollare qui la sua risposta.";
-  function importError(e) {
-    const code = e && e.code;
-    if (AI_OFF.includes(code)) {
-      state.can.ai = false;
-      imp.offReason = "La trascrizione non è disponibile. Puoi scrivere la ricetta a mano.";
-      return mountImport();
-    }
-    if (code === "images_unavailable") {
-      state.can.images = null;
-      for (const x of imp.files) URL.revokeObjectURL(x.url);
-      imp.files = [];
-      imp.text = $("#imp-text").value;
-      mountImport();
-      return impErr("Gli screenshot non si possono inviare da qui: incolla il testo.");
-    }
-    if (code === "no_key") return impErr("Per trascrivere serve la chiave di Gemini: incollala nelle Impostazioni.", true);
-    if (code === "bad_key") return impErr("La chiave di Gemini non è valida: controllala nelle Impostazioni.", true);
-    const msg = {
-      cancelled: "Trascrizione fermata.",
-      rate_limited: e && e.reason === "usage_limit" ? "Hai finito le trascrizioni gratuite di oggi: riprova domani." + ORCLAUDE : "Troppe richieste ravvicinate. Aspetta un momento e riprova.",
-      busy: "Gemini è sovraccarico: riprova tra qualche minuto." + (e && e.status ? " (Errore " + e.status + (e.model ? " con " + e.model : "") + ".)" : "") + ORCLAUDE,
-      network: "Non riesco a raggiungere Gemini: controlla la connessione e riprova.",
-      image_rejected: "Uno degli screenshot non si legge (formato o dimensioni). Prova con un'altra immagine.",
-      refused: "Gemini non ha trascritto questo contenuto. Prova con un altro testo.",
-      prompt_too_large: "Il testo è troppo lungo: incolla solo la parte con la ricetta.",
-      empty_recipe: "Non ho trovato ingredienti né passaggi. Controlla il testo o lo screenshot e riprova.",
-    }[code];
-    impErr(msg || "La trascrizione non è riuscita. Riprova tra poco.");
-  }
-
-  async function transcribe() {
-    if (imp.busy || !sample) return;
-    const text = $("#imp-text").value.trim();
-    if (!text && !imp.files.length) return impErr("Incolla il testo della ricetta o aggiungi uno screenshot.");
-    if (/^https?:\/\/\S+$/i.test(text) && !imp.files.length)
-      return impErr("Mestolo non può aprire i link: incolla il testo della ricetta (spesso è nella descrizione del post) oppure uno screenshot.");
-    impErr("");
+  // The button reads what was copied in Claude. Chrome asks for permission the first time; refused,
+  // or with no Clipboard API, the answer goes in the box with a long press.
+  async function pasteClaude() {
+    if (imp.busy) return;
     imp.busy = true;
-    const ctl = (imp.ctl = new AbortController());
-    setWorking(true, "Preparo il materiale…");
     try {
-      // A recipe Claude has already transcribed is saved as it is: no Gemini, no key needed.
-      const ready = L.readyRecipe(text);
-      let images = [];
-      let out = ready;
-      if (!ready) {
-        images = imp.files.length && state.can.images ? await screenshotBlobs(imp.files, state.can.images.maxCount) : [];
-        if (ctl.signal.aborted) throw { code: "cancelled" };
-        setWorking(true, "Gemini sta leggendo la ricetta…", "Di solito bastano pochi secondi.");
-        const o = {
-          modelTier: "default",
-          signal: ctl.signal,
-          onText: () => setWorking(true, "Sto scrivendo la ricetta…"),
-          onRetry: (r) => setWorking(true, "Gemini è molto occupato: riprovo tra poco…", "Tentativo " + (r.attempt + 1) + " di " + r.of + ". Puoi fermarlo quando vuoi."),
-        };
-        if (images.length) o.images = images;
-        out = await sample.json(L.buildTranscribePrompt(text, images.length), o);
-      }
-      if (!out || typeof out !== "object" || Array.isArray(out)) throw { code: "invalid_json" };
-      if (out.error) {
-        impErr(String(out.error).slice(0, 300));
+      let text;
+      try {
+        if (!navigator.clipboard || typeof navigator.clipboard.readText !== "function") throw new Error("no clipboard");
+        text = await navigator.clipboard.readText();
+      } catch (e) {
+        impErr(IMP.denied);
+        const box = $("#imp-text");
+        if (box) box.focus();
         return;
       }
-      const now = Date.now();
-      const source = ready ? "claude" : text && images.length ? "testo+screenshot" : images.length ? "screenshot" : "testo";
-      const typed = ($("#imp-author") || { value: "" }).value.trim();
-      const r = L.normalizeRecipe(Object.assign({}, out, { author: typed || out.author, source: source, sourceText: ready ? "" : text, favorite: false, photoId: null, createdAt: now }), now);
-      const rawIngs = [].concat(Array.isArray(out.ingredients) ? out.ingredients : [], Array.isArray(out.ingredientGroups) ? out.ingredientGroups : []);
-      const calc = L.computeNutrition(r.ingredients, rawIngs, r.servings);
-      if (calc) r.nutrition = calc;
-      r.nutritionSource = calc ? "calcolate" : "stima";
-      delete r.id;
-      if (!r.ingredients.length && !r.steps.length) throw { code: "empty_recipe" };
-      const id = L.newId("r");
-      state.recipes.set(id, sane(id, r));
-      const ok = await writeDoc("ricette/" + id, r);
-      if (!ok) {
-        state.recipes.delete(id);
-        return;
-      }
-      for (const x of imp.files) URL.revokeObjectURL(x.url);
-      imp.files = [];
-      imp.text = "";
-      imp.author = "";
-      go("r-" + id);
-      toast("Ricetta salvata. Se qualcosa non torna, tocca Modifica.");
-    } catch (e) {
-      importError(e);
+      await saveClaude(text, IMP.clipEmpty);
     } finally {
       imp.busy = false;
-      imp.ctl = null;
-      setWorking(false);
     }
+  }
+  async function saveFromBox() {
+    if (imp.busy) return;
+    imp.busy = true;
+    try {
+      const box = $("#imp-text");
+      await saveClaude(box ? box.value : "", IMP.boxEmpty);
+    } finally {
+      imp.busy = false;
+    }
+  }
+
+  // Claude's answer (see L.readyRecipe) becomes a recipe with the usual rules: calories from the
+  // ingredients when the answer gives their values, Claude's own estimate otherwise.
+  async function saveClaude(text, empty) {
+    if (!String(text == null ? "" : text).trim()) return impErr(empty);
+    const out = L.readyRecipe(text);
+    if (!out) return impErr(IMP.notClaude);
+    if (out.error) return impErr(String(out.error).slice(0, 300));
+    impErr("");
+    const now = Date.now();
+    const r = L.normalizeRecipe(Object.assign({}, out, { source: "claude", sourceText: "", favorite: false, photoId: null, createdAt: now }), now);
+    const rawIngs = [].concat(Array.isArray(out.ingredients) ? out.ingredients : [], Array.isArray(out.ingredientGroups) ? out.ingredientGroups : []);
+    const calc = L.computeNutrition(r.ingredients, rawIngs, r.servings);
+    if (calc) r.nutrition = calc;
+    r.nutritionSource = calc ? "calcolate" : "stima";
+    delete r.id;
+    if (!r.ingredients.length && !r.steps.length) return impErr(IMP.noContent);
+    const id = L.newId("r");
+    state.recipes.set(id, sane(id, r));
+    const ok = await writeDoc("ricette/" + id, r);
+    if (!ok) {
+      state.recipes.delete(id);
+      return;
+    }
+    imp.text = "";
+    go("r-" + id);
+    toast("Ricetta salvata. Se qualcosa non torna, tocca Modifica.");
   }
 
   // ---------- authors ----------
@@ -1503,15 +1361,8 @@
       for (const e of state.grocery.extras) e.done = false;
       saveGrocery();
     },
-    transcribe: () => transcribe(),
-    stop: () => imp.ctl && imp.ctl.abort(),
-    "thumb-del": (b) => {
-      const i = Number(b.dataset.i);
-      const x = imp.files[i];
-      if (x) URL.revokeObjectURL(x.url);
-      imp.files.splice(i, 1);
-      renderThumbs();
-    },
+    "imp-paste": () => pasteClaude(),
+    "imp-save": () => saveFromBox(),
     save: (b) => saveEditor(b),
     cancel: () => cancelEditor(),
     delete: () => deleteRecipe(),
@@ -1634,15 +1485,6 @@
       }
     }
     state.can.photos = !!assets && state.can.write;
-    if (sample && state.can.write) {
-      state.can.ai = true;
-      try {
-        const lim = await sample.limits();
-        state.can.images = lim && lim.images ? lim.images : null;
-      } catch (e) {
-        state.can.images = null;
-      }
-    }
     subscribeRecipes();
     subscribeWeek();
     mount();

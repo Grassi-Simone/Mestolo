@@ -226,22 +226,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 
 /* import */
 .imp{display:grid;gap:16px;padding-block:12px}
-.imp textarea{min-height:200px}
-.drop{display:grid;gap:10px;padding:14px;border:2px dashed var(--line);border-radius:16px}
-.drop-h{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.thumbs{display:flex;gap:10px;flex-wrap:wrap}
-.thumb{position:relative;width:76px;height:96px;border-radius:10px;overflow:hidden;background:var(--surface)}
-.thumb img{width:100%;height:100%;object-fit:cover}
-.thumb button{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;display:grid;place-items:center;padding:0}
+.imp textarea{min-height:120px}
 .hint{color:var(--muted);font-size:14px}
 .imp-err{color:var(--tomato);font-weight:600}
-.work{display:grid;justify-items:center;gap:10px;padding:28px 12px;text-align:center;border-radius:18px;background:var(--surface)}
-.work svg{width:120px;height:96px}
-.work .ladle{transform-box:view-box;transform-origin:60px 8px;animation:stir 1.6s ease-in-out infinite}
-@keyframes stir{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(14deg)}}
-@media (prefers-reduced-motion:reduce){.work .ladle{animation:none}}
-.work p{font-weight:600}
-.work small{color:var(--muted)}
 
 /* plan */
 .weekbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-block:12px 6px}
