@@ -454,6 +454,9 @@
       "Non ripetere le dosi: sono già nella lista e cambiano con le porzioni (frazioni come \"metà del burro\" vanno bene). " +
       "Se il materiale è sbrigativo, amplialo con le indicazioni pratiche che servono a chi cucina: recipienti, fuoco, consistenza da ottenere, come capire che è pronto. " +
       'Tempi e temperature che il materiale non dà aggiungili solo se servono, preceduti da "circa".\n' +
+      // Gemini Flash-Lite, given only "Seconda cottura: 250 gradi 10 min", wrote ribs baked 10 minutes in all (8 December).
+      '- Se il materiale nomina una fase senza descriverla (per esempio una "seconda cottura" senza la prima), aggiungi i passaggi che mancano ' +
+      'come li farebbe un cuoco esperto, con tempi e temperature preceduti da "circa", e scrivi nelle note che quei valori sono indicativi.\n' +
       '- "grams": peso in grammi della dose di quell\'ingrediente; per pezzi, cucchiai, pizzichi e q.b. stimalo dalla ricetta.\n' +
       '- "eaten": parte della dose che finisce davvero nel piatto, da 0 a 1: di solito 1; meno per l\'olio di frittura, la panatura o la pastella che avanzano, ' +
       "le marinate e il sale dell'acqua di cottura che si buttano.\n" +

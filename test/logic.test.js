@@ -468,3 +468,10 @@ test("readyRecipe leaves everything else to Gemini", () => {
 test("normalizeRecipe keeps the Claude source", () => {
   assert.equal(L.normalizeRecipe({ title: "Torta", source: "claude" }, 1).source, "claude");
 });
+
+test("the transcription prompt asks to rebuild a phase the material only names, like a second cooking without the first", () => {
+  const p = L.buildTranscribePrompt("Seconda cottura: 250 gradi 10 minuti", 0);
+  assert.match(p, /nomina una fase senza descriverla/);
+  assert.match(p, /seconda cottura/);
+  assert.match(p, /valori sono indicativi/);
+});
