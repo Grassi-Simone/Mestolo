@@ -8,7 +8,7 @@ const at = (p) => new URL(p, import.meta.url);
 const read = (p) => fs.readFileSync(at(p), "utf8");
 
 // The runtime modules depend on each other in this order; missing ones are skipped.
-const RUNTIME = ["settings.js", "db.js", "assets.js", "gemini.js", "backup.js", "index.js"];
+const RUNTIME = ["db.js", "assets.js", "backup.js", "index.js"];
 const FONTS = [
   ["Gabarito", 600, "gabarito-latin-600-normal.woff2"],
   ["Gabarito", 700, "gabarito-latin-700-normal.woff2"],

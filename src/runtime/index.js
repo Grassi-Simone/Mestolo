@@ -1,17 +1,23 @@
-// Mestolo's local runtime: the interface the app had inside Claude (use("db"), use("sample"), …),
-// backed by this phone's storage and by Gemini. It also starts the service worker that serves the photos.
+// Mestolo's local runtime: the interface the app had inside Claude (use("db"), use("assets"), …),
+// backed by this phone's storage. It also starts the service worker that serves the photos.
 (function () {
   "use strict";
   // A runtime already in place (the test double of the interface checks) is left alone.
   if (window.MestoloRuntime) return;
+  // Recipes are transcribed by Claude since 8 December: Gemini's key and model, saved here by
+  // an earlier version, are forgotten. Nothing else in localStorage is touched.
+  try {
+    localStorage.removeItem("gemini-key");
+    localStorage.removeItem("gemini-model");
+  } catch (e) {
+    /* storage unavailable: there is nothing to forget */
+  }
   let store = null;
   const openStore = () => (store = store || window.MestoloDB.open("mestolo"));
   const user = { can: async () => true, isOwner: async () => true, canEdit: async () => true };
   const services = {
     db: () => openStore(),
     assets: async () => window.MestoloAssets.create(await openStore()),
-    sample: async () => window.MestoloGemini.create(window.MestoloSettings),
-    settings: async () => window.MestoloSettings,
     backup: async () => ({
       export: async () => ({ blob: await window.MestoloBackup.exportAll(await openStore()), name: window.MestoloBackup.fileName() }),
       restore: async (text) => window.MestoloBackup.restore(await openStore(), text),

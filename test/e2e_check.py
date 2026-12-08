@@ -1,4 +1,4 @@
-"""End-to-end check of the real app (dist/) with its real local runtime; only Gemini is replaced.
+"""End-to-end check of the real app (dist/) with its real local runtime. Nothing may reach Gemini.
 
 Usage: node build.mjs && python3 test/e2e_check.py [task ...]
 """
@@ -35,7 +35,9 @@ RECIPE = {
     "steps": ["Soffriggi la cipolla nell'olio.", "Aggiungi la zucca e cuoci circa 30 minuti.", "Frulla."],
     "nutrition": {"kcal": 999, "protein": 1, "carbs": 1, "fat": 1}, "notes": "",
 }
-TEXT = "Vellutata di zucca di Chef Pinco: 500 g di zucca, 1 cipolla, 2 cucchiai d'olio. Soffriggi, cuoci 30 minuti e frulla."
+# Claude's answer as the Copy button gives it.
+CLAUDE_TEXT = "Ecco la ricetta per Mestolo:\n```json\n" + json.dumps(dict(RECIPE, mestolo=1), ensure_ascii=False) + "\n```"
+gemini_calls = []
 
 
 def serve():
@@ -53,55 +55,31 @@ def png(path, w, h):
     path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
-def gemini_ok(calls):
-    def handle(route):
-        calls.append(json.loads(route.request.post_data or "{}"))
-        body = {"candidates": [{"content": {"parts": [{"text": json.dumps(RECIPE)}]}, "finishReason": "STOP"}]}
-        route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
-    return handle
-
-
-def new_page(browser, base, gemini, ignore=()):
+def new_page(browser, base, clipboard=False):
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2)
+    if clipboard:
+        ctx.grant_permissions(["clipboard-read", "clipboard-write"], origin=base.rstrip("/"))
     page = ctx.new_page()
-    page.on("console", lambda m: errors.append(m.text) if m.type == "error" and not any(x in m.text for x in ("ERR_", "fonts.g") + tuple(ignore)) else None)
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" and not any(x in m.text for x in ("ERR_", "fonts.g")) else None)
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.route(FONTS, lambda r: r.abort())
-    page.route(GEMINI, gemini)
+    page.route(GEMINI, lambda r: (gemini_calls.append(r.request.url), r.abort()))
     return ctx, page
 
 
 def task_flow(browser, base):
-    calls = []
-    ctx, page = new_page(browser, base, gemini_ok(calls))
+    ctx, page = new_page(browser, base)
     page.goto(base)
     expect(page.locator(".empty")).to_contain_text("Il ricettario è vuoto", timeout=8000)
     page.wait_for_function("!!navigator.serviceWorker.controller", timeout=8000)
 
-    # no key: a clear message, nothing sent to Gemini, the pasted text and the screenshot stay
-    shot = SHOTS / "e2e-screenshot.png"
-    png(shot, 60, 90)
+    # Claude's answer pasted in the box becomes a recipe, without any key
     page.goto(base + "#importa")
-    page.fill("#imp-text", TEXT)
-    page.set_input_files("#imp-files", str(shot))
-    expect(page.locator("#thumbs .thumb")).to_have_count(1, timeout=5000)
-    page.click("[data-act='transcribe']")
-    expect(page.locator("#imp-err")).to_contain_text("Per trascrivere serve la chiave di Gemini", timeout=5000)
-    expect(page.locator("#imp-text")).to_have_value(TEXT)
-    assert calls == [], calls
-
-    # ... and they are still there after the trip to Settings
-    page.click("#imp-err a[href='#impostazioni']")
-    page.fill("#set-key", "CHIAVE-DI-PROVA")
-    page.click("[data-act='settings-save']")
-    page.goto(base + "#importa")
-    expect(page.locator("#imp-text")).to_have_value(TEXT)
-    expect(page.locator("#thumbs .thumb")).to_have_count(1)
-    page.click("[data-act='transcribe']")
+    page.fill("#imp-text", CLAUDE_TEXT)
+    page.click("[data-act='imp-save']")
     expect(page.locator("h1.r-title")).to_have_text("Vellutata di zucca", timeout=8000)
-    assert len(calls) == 1 and TEXT in calls[0]["contents"][0]["parts"][-1]["text"], calls
-    assert "inline_data" in calls[0]["contents"][0]["parts"][0] or "inlineData" in calls[0]["contents"][0]["parts"][0], calls[0]["contents"][0]["parts"][0].keys()
-    # 500 g zucca (the dose, not Gemini's 10 g) + 100 g cipolla + 20 g olio, for 2 servings
+    expect(page.get_by_text("Trascritta con Claude")).to_be_visible()
+    # 500 g zucca (the dose, not the 10 g in the answer) + 100 g cipolla + 20 g olio, for 2 servings
     expect(page.locator(".nutri")).to_contain_text("calcolate dagli ingredienti")
     expect(page.locator(".nutri .kcal")).to_contain_text("173")
 
@@ -141,81 +119,38 @@ def task_flow(browser, base):
     ctx.close()
 
 
-def task_quota(browser, base):
-    calls = []
-
-    def always_429(route):
-        calls.append(1)
-        route.fulfill(status=429, content_type="application/json", body=json.dumps({"error": {"code": 429, "status": "RESOURCE_EXHAUSTED"}}))
-
-    ctx, page = new_page(browser, base, always_429, ignore=("429",))
-    page.clock.install()
+def task_clipboard(browser, base):
+    """The button reads what was copied in Claude; without permission it points to the box."""
+    ctx, page = new_page(browser, base, clipboard=True)
     page.goto(base + "#importa")
-    page.evaluate("localStorage.setItem('gemini-key', 'CHIAVE-DI-PROVA')")
+    expect(page.locator("[data-act='imp-paste']")).to_be_visible(timeout=8000)
+    page.evaluate("(t) => navigator.clipboard.writeText(t)", CLAUDE_TEXT.replace("Vellutata di zucca", "Vellutata dagli appunti"))
+    page.click("[data-act='imp-paste']")
+    expect(page.locator("h1.r-title")).to_have_text("Vellutata dagli appunti", timeout=8000)
+    ctx.close()
+    ctx, page = new_page(browser, base)
+    page.goto(base + "#importa")
+    expect(page.locator("[data-act='imp-paste']")).to_be_visible(timeout=8000)
+    page.click("[data-act='imp-paste']")
+    expect(page.locator("#imp-err")).to_contain_text("tieni premuto nel riquadro", timeout=5000)
+    expect(page.locator("#imp-text")).to_be_focused()
+    ctx.close()
+
+
+def task_cleanup(browser, base):
+    """Gemini's key and model, saved by an earlier version, are forgotten; the rest stays."""
+    ctx, page = new_page(browser, base)
+    page.goto(base + "#impostazioni")
+    page.evaluate("localStorage.setItem('gemini-key', 'CHIAVE-DI-PROVA'); localStorage.setItem('gemini-model', 'gemini-flash-latest'); localStorage.setItem('mestolo-last-backup', '1765000000000')")
     page.reload()
-    page.fill("#imp-text", TEXT)
-    page.click("[data-act='transcribe']")
-    for n in range(1, 4):
-        for _ in range(200):
-            if len(calls) >= n:
-                break
-            page.wait_for_timeout(25)
-        page.clock.run_for(16000)
-    expect(page.locator("#imp-err")).to_contain_text("Hai finito le trascrizioni gratuite di oggi", timeout=8000)
-    expect(page.locator("#imp-text")).to_have_value(TEXT)
-    assert len(calls) == 4, calls
+    expect(page.locator("#set-version")).to_be_visible(timeout=8000)
+    kept = page.evaluate("[localStorage.getItem('gemini-key'), localStorage.getItem('gemini-model'), localStorage.getItem('mestolo-last-backup')]")
+    assert kept == [None, None, "1765000000000"], kept
+    expect(page.locator("#set-key")).to_have_count(0)
     ctx.close()
 
 
-def task_busy(browser, base):
-    calls = []
-
-    def always_503(route):
-        calls.append(1)
-        route.fulfill(status=503, content_type="application/json", body=json.dumps({"error": {"code": 503, "status": "UNAVAILABLE"}}))
-
-    ctx, page = new_page(browser, base, always_503, ignore=("503",))
-    page.clock.install()
-    page.goto(base + "#importa")
-    page.evaluate("localStorage.setItem('gemini-key', 'CHIAVE-DI-PROVA')")
-    page.reload()
-    page.fill("#imp-text", TEXT)
-    page.click("[data-act='transcribe']")
-    # an overloaded Gemini gets 7 tries over about two minutes, and the screen says which one is next
-    for n in range(1, 7):
-        for _ in range(200):
-            if len(calls) >= n:
-                break
-            page.wait_for_timeout(25)
-        if n == 1:
-            expect(page.locator("#work-sub")).to_contain_text("Tentativo 2 di 7")
-        page.clock.run_for(31000)
-    expect(page.locator("#imp-err")).to_contain_text("Gemini è sovraccarico", timeout=8000)
-    expect(page.locator("#imp-err")).to_contain_text("503 con gemini-flash-lite-latest")
-    expect(page.locator("#imp-err")).to_contain_text("trascriverla con Claude")
-    expect(page.locator("#imp-text")).to_have_value(TEXT)
-    assert len(calls) == 7, calls
-    ctx.close()
-
-
-def task_claude(browser, base):
-    """A recipe Claude has already transcribed is saved without Gemini, and without a key."""
-    calls = []
-    ctx, page = new_page(browser, base, gemini_ok(calls))
-    page.goto(base + "#importa")
-    expect(page.locator("#imp-text")).to_be_visible(timeout=8000)
-    ready = dict(RECIPE, title="Vellutata di zucca di Claude", mestolo=1)
-    page.fill("#imp-text", "Ecco la ricetta per Mestolo:\n```json\n" + json.dumps(ready, ensure_ascii=False) + "\n```")
-    page.click("[data-act='transcribe']")
-    expect(page.locator("h1.r-title")).to_have_text("Vellutata di zucca di Claude", timeout=8000)
-    assert calls == [], calls
-    expect(page.locator(".nutri")).to_contain_text("calcolate dagli ingredienti")
-    expect(page.locator(".nutri .kcal")).to_contain_text("173")
-    expect(page.get_by_text("Trascritta con Claude")).to_be_visible()
-    ctx.close()
-
-
-TASKS = {"flow": task_flow, "quota": task_quota, "busy": task_busy, "claude": task_claude}
+TASKS = {"flow": task_flow, "clipboard": task_clipboard, "cleanup": task_cleanup}
 
 
 def main():
@@ -230,10 +165,13 @@ def main():
             browser.close()
     finally:
         srv.shutdown()
+    if gemini_calls:
+        print("requests to Gemini:", *gemini_calls, sep="\n  ")
+        sys.exit(1)
     if errors:
         print("console errors:", *errors, sep="\n  ")
         sys.exit(1)
-    print("no console errors")
+    print("no console errors, no requests to Gemini")
 
 
 if __name__ == "__main__":

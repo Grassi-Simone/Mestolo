@@ -1,4 +1,4 @@
-// In-memory stand-in for Mestolo's runtime (db, sample, assets, user): same interface as src/runtime. Test-only.
+// In-memory stand-in for Mestolo's runtime (db, assets, user): same interface as src/runtime. Test-only.
 (function () {
   const opts = window.__MOCK || {};
   // A fake clipboard for the import checks: {text} is what was copied, {deny} a refused permission,
@@ -165,34 +165,6 @@
     });
   }
 
-  const REPLY = opts.sampleReply || {
-    title: "Vellutata di zucca", author: "Chef Pinco", course: "primo", servings: "4", prepMin: 15, cookMin: 30,
-    ingredients: [
-      { qty: 800, unit: "g", name: "zucca", note: "a cubetti", aisle: "Frutta e verdura" },
-      { qty: 1, unit: "", name: "cipolla", note: "", aisle: "Frutta e verdura" },
-      { qty: "1/2", unit: "l", name: "brodo vegetale", note: "", aisle: "Dispensa" },
-    ],
-    steps: ["1. Soffriggi la cipolla.", "2. Aggiungi zucca e brodo e cuoci 30 minuti.", "3. Frulla."],
-    nutrition: { kcal: 160, protein: 4, carbs: 28, fat: 4 },
-  };
-  const sample = async () => ({ text: "ok", truncated: false });
-  sample.json = async (input, o) => {
-    window.__lastPrompt = input;
-    window.__lastImages = o && o.images ? o.images.length : 0;
-    await new Promise((r) => setTimeout(r, 300));
-    if (o && o.onText) o.onText({ text: '{"title"', delta: '{"title"' });
-    await new Promise((r) => setTimeout(r, 200));
-    if (opts.sampleError) throw opts.sampleError;
-    return clone(REPLY);
-  };
-  sample.ping = async () => {
-    if (opts.sampleError) throw opts.sampleError;
-    return { ok: true, ms: 5 };
-  };
-  sample.limits = async () => ({
-    maxPromptBytes: 262144,
-    images: { maxCount: 5, maxInputBytes: 20000000, mediaTypes: ["image/jpeg", "image/png", "image/webp", "image/gif"] },
-  });
   const assets = {
     upload: async (blob) => {
       const id = ("a" + Math.random().toString(36).slice(2) + "0".repeat(32)).slice(0, 32);
@@ -206,14 +178,7 @@
     isOwner: async () => !ro, canEdit: async () => !ro, can: async () => !ro,
     id: async () => "u1", me: async () => ({ id: "u1", name: "" }), profiles: async () => ({}),
   };
-  const settings = {
-    get: () => ({ key: localStorage.getItem("gemini-key") || "", model: localStorage.getItem("gemini-model") || "gemini-flash-lite-latest" }),
-    set: (v) => {
-      if (v.key != null) localStorage.setItem("gemini-key", v.key);
-      if (v.model != null) localStorage.setItem("gemini-model", v.model);
-    },
-  };
-  const ns = { db: opts.signedOut ? null : { doc: docRef, collection: colRef }, sample: opts.noSample ? null : sample, assets: ro ? null : assets, user, settings };
+  const ns = { db: opts.signedOut ? null : { doc: docRef, collection: colRef }, assets: ro ? null : assets, user };
   window.MestoloRuntime = {
     use: (name) => new Promise((r) => setTimeout(() => r(ns[name] || null), 20)),
   };

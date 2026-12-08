@@ -1,5 +1,5 @@
 // Mestolo's backup: one JSON file with every document and photo, to keep on Drive and restore
-// on an empty app. It never contains the settings or the Gemini key.
+// on an empty app. It never contains anything from localStorage.
 (function (root) {
   "use strict";
   const FORMAT = "mestolo-backup";

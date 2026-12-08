@@ -522,26 +522,26 @@ def task13(browser):
 TASKS = {"5": task5, "6": task6, "7": task7, "8": task8, "9": task9, "10": task10, "11": task11, "12": task12, "13": task13}
 
 
-def task_gemini(browser):
+def task_settings(browser):
     s = open_page(browser, hash_="#impostazioni")
-    expect(s.locator("#set-key")).to_be_visible(timeout=5000)
-    s.fill("#set-key", " CHIAVE-DI-PROVA ")
-    s.fill("#set-model", "gemini-flash-latest")
-    s.click("[data-act='settings-save']")
-    assert s.evaluate("localStorage.getItem('gemini-key')") == "CHIAVE-DI-PROVA"
-    assert s.evaluate("localStorage.getItem('gemini-model')") == "gemini-flash-latest"
-    s.click("[data-act='key-test']")
-    expect(s.locator("#set-out")).to_contain_text("La chiave funziona", timeout=5000)
-    shot(s, "gemini-impostazioni")
+    expect(s.locator("#set-version")).to_be_visible(timeout=5000)
+    expect(s.locator("#set-key")).to_have_count(0)
+    expect(s.locator("#set-model")).to_have_count(0)
+    assert "Gemini" not in s.locator("body").inner_text()
+    shot(s, "impostazioni")
     s.context.close()
     page = open_page(browser)
     expect(page.locator(".card")).to_have_count(4, timeout=5000)
     page.click("#appbar a[href='#impostazioni']")
     expect(page.locator("h1", has_text="Impostazioni")).to_be_visible()
+    # a recipe transcribed before 8 December keeps its labels
+    page.evaluate("location.hash = '#r-rcarbonara1'")
+    expect(page.get_by_text("Trascritta da testo")).to_be_visible(timeout=5000)
+    expect(page.locator(".nutri")).to_contain_text("stimate dall'IA")
     page.context.close()
 
 
-TASKS["gemini"] = task_gemini
+TASKS["settings"] = task_settings
 
 
 def main():

@@ -6,7 +6,7 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ESC[c]);
   // Photos live in the phone's database; the service worker serves them at this path, relative to the app.
   const photoSrc = (id) => "_blob/" + id;
-  const NUTRI_LABEL = { sito: "indicate dal sito", calcolate: "calcolate dagli ingredienti", stima: "stima di Gemini", manuale: "inserite a mano" };
+  const NUTRI_LABEL = { sito: "indicate dal sito", calcolate: "calcolate dagli ingredienti", stima: "stimate dall'IA", manuale: "inserite a mano" };
   const icon = (id, cls) => '<svg class="ic ' + (cls || "") + '" aria-hidden="true"><use href="#i-' + id + '"/></svg>';
   const fmtInt = (n) => new Intl.NumberFormat("it-IT").format(Math.round(n));
   const mins = (m) => (m >= 60 ? Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : "") : m + " min");
@@ -47,7 +47,7 @@
     query: "", course: "", favOnly: false, servings: {}, group: "reparto",
     can: { write: true, photos: false },
   };
-  let db = null, sample = null, assets = null, user = null, settings = null, backup = null;
+  let db = null, assets = null, user = null, backup = null;
   const rec = (id) => state.recipes.get(id);
   const sortedRecipes = () => Array.from(state.recipes.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
@@ -621,21 +621,14 @@
     noContent: "Nella risposta di Claude non ci sono ingredienti né passaggi: chiedigli di riprovare.",
   };
 
-  // ---------- settings: Gemini key and model, kept only on this phone ----------
+  // ---------- settings: backup and app version ----------
   function mountSettings() {
-    const cur = settings ? settings.get() : { key: "", model: "" };
     view.innerHTML =
-      '<header class="band"><div class="wrap"><h1>Impostazioni</h1><p class="band-sub">Restano solo su questo telefono.</p></div></header>' +
-      '<div class="wrap"><div class="settings"><section class="sec"><h2>Gemini</h2>' +
-      '<p class="hint">La chiave si crea gratis in Google AI Studio e non finisce mai nei backup.</p>' +
-      '<label class="field"><span>Chiave di Gemini</span><input id="set-key" type="password" autocomplete="off" spellcheck="false" value="' + esc(cur.key) + '"></label>' +
-      '<label class="field"><span>Modello</span><input id="set-model" list="set-models" autocomplete="off" spellcheck="false" value="' + esc(cur.model) + '"></label>' +
-      '<datalist id="set-models"><option value="gemini-flash-lite-latest"><option value="gemini-flash-latest"></datalist>' +
-      '<div class="set-actions"><button class="btn" data-act="settings-save">' + icon("check") + 'Salva</button><button class="btn primary" data-act="key-test">Prova la chiave</button></div>' +
-      '<p id="set-out" class="hint" role="status"></p></section>' +
+      '<header class="band"><div class="wrap"><h1>Impostazioni</h1><p class="band-sub">Il backup delle ricette e la versione dell\'app.</p></div></header>' +
+      '<div class="wrap"><div class="settings">' +
       (backup
         ? '<section class="sec"><h2>Backup</h2><p id="set-backup">' + esc(lastBackupText()) + "</p>" +
-          '<p class="hint">Il file contiene ricette, piani, spesa e foto, non la chiave. Salvalo su Drive dal menu che si apre.</p>' +
+          '<p class="hint">Il file contiene ricette, piani, spesa e foto. Salvalo su Drive dal menu che si apre.</p>' +
           '<div class="set-actions"><button class="btn primary" data-act="backup-export">Esporta backup</button>' +
           '<label class="btn">Ripristina backup<input id="set-restore" type="file" accept=".json,.txt,application/json,text/plain" class="sr"></label></div>' +
           '<p id="set-backup-out" class="hint" role="status"></p></section>'
@@ -734,30 +727,6 @@
       out.textContent = "Ripristinate " + n.recipes + " ricette e " + n.photos + " foto.";
     } catch (e) {
       out.textContent = (e && e.message) || "Il ripristino non è riuscito: i dati del telefono sono rimasti come prima.";
-    }
-  }
-
-  function saveSettings(announce) {
-    if (!settings) return;
-    settings.set({ key: $("#set-key").value.trim(), model: $("#set-model").value.trim() });
-    if (announce) $("#set-out").textContent = "Salvato su questo telefono.";
-  }
-  async function testKey() {
-    if (!sample || !sample.ping) return;
-    saveSettings(false);
-    const out = $("#set-out");
-    out.textContent = "Provo la chiave…";
-    try {
-      const r = await sample.ping();
-      out.textContent = "La chiave funziona: Gemini ha risposto in " + (r.ms < 1000 ? "meno di un secondo." : String(Math.round(r.ms / 100) / 10).replace(".", ",") + " secondi.");
-    } catch (e) {
-      const code = e && e.code;
-      out.textContent =
-        code === "no_key" ? "Incolla prima la chiave." :
-        code === "bad_key" ? "La chiave non è valida: copiala di nuovo da Google AI Studio." :
-        code === "rate_limited" ? "La chiave funziona, ma per oggi le richieste gratuite sono finite." :
-        code === "network" ? "Non riesco a raggiungere Gemini: controlla la connessione." :
-        "Gemini non risponde: riprova tra qualche minuto.";
     }
   }
 
@@ -1223,9 +1192,7 @@
 
   // ---------- actions ----------
   const ACTIONS = {
-    "settings-save": () => saveSettings(true),
     "backup-export": () => exportBackup(),
-    "key-test": () => testKey(),
     "close-sheet": () => closeSheet(),
     "confirm-ok": () => closeSheet(true),
     back: () => go("ricette"),
@@ -1465,13 +1432,11 @@
       state.mode = "noruntime";
       return mount();
     }
-    const got = await Promise.all(["db", "sample", "assets", "user", "settings", "backup"].map((n) => Promise.resolve(c.use(n)).catch(() => null)));
+    const got = await Promise.all(["db", "assets", "user", "backup"].map((n) => Promise.resolve(c.use(n)).catch(() => null)));
     db = got[0];
-    sample = got[1];
-    assets = got[2];
-    user = got[3];
-    settings = got[4];
-    backup = got[5];
+    assets = got[1];
+    user = got[2];
+    backup = got[3];
     if (!db) {
       state.mode = "signedout";
       return mount();

@@ -155,7 +155,6 @@ def task_backup(browser):
     data = json.loads(file.read_text())
     assert data["format"] == "mestolo-backup" and data["version"] == 1, data.keys()
     assert len([d for d in data["docs"] if d["path"].startswith("ricette/")]) == 100 and len(data["blobs"]) == 100
-    assert "gemini-key" not in file.read_text()
     expect(page.locator("#set-backup")).to_contain_text("Ultimo backup: oggi")
     ctx.close()
 
