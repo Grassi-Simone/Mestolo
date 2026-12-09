@@ -275,15 +275,21 @@
     return out;
   }
   const cookWords = (s) => cookTokens(s).map((t) => t.norm);
-  // A part named in front of an ingredient, as the step writes it: "un terzo", "due terzi", "un po'",
-  // "una noce", "metà". Leftovers ("la farina rimanente", "il restante zucchero") all read "il resto".
+  // A part named in front of an ingredient, as the step writes it ("un terzo", "due terzi", "un po'",
+  // "una noce", "metà"), with the fraction of the whole when there is one. Leftovers ("la farina rimanente",
+  // "il restante zucchero") all read "il resto". "Il terzo uovo" is an ordinal, not a part.
   const COOK_LEFTOVER = new Set("resto restante restanti rimanente rimanenti rimasto rimasta rimasti rimaste".split(" "));
-  const COOK_COUNT = new Set("un una uno due tre quattro cinque sei sette otto nove dieci".split(" "));
+  const COOK_NUMBERS = { un: 1, una: 1, uno: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10 };
+  const COOK_FRACTIONS = { terzo: 1 / 3, terzi: 1 / 3, quarto: 1 / 4, quarti: 1 / 4 };
   function partPhrase(toks, j) {
-    if (COOK_LEFTOVER.has(toks[j].norm)) return "il resto";
-    const from = j > 0 && (COOK_COUNT.has(toks[j - 1].norm) || /^\d+$/.test(toks[j - 1].norm)) ? j - 1 : j;
-    const words = toks.slice(from, j + 1).map((t) => t.raw).join(" ") + (toks[j].norm === "po" ? "'" : "");
-    return words.charAt(0).toLowerCase() + words.slice(1);
+    const w = toks[j].norm;
+    if (COOK_LEFTOVER.has(w)) return { words: "il resto", frac: null };
+    const prev = j > 0 ? toks[j - 1].norm : "";
+    const count = COOK_NUMBERS[prev] || (/^\d+$/.test(prev) ? Number(prev) : 0);
+    if (w in COOK_FRACTIONS && !count) return null;
+    const raw = toks.slice(count ? j - 1 : j, j + 1).map((t) => t.raw).join(" ") + (w === "po" ? "'" : "");
+    const frac = w === "meta" ? 1 / 2 : w in COOK_FRACTIONS ? COOK_FRACTIONS[w] * count : null;
+    return { words: raw.charAt(0).toLowerCase() + raw.slice(1), frac: frac && frac <= 1 ? frac : null };
   }
   const cookStem = (w) => (w.length > 3 && /[aeio]$/.test(w) ? w.slice(0, -1) : w);
   const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -349,7 +355,7 @@
         for (let skip = 0; j >= 0 && skip < 2 && COOK_LINKS.has(tokens[j]); skip++) j--;
         let part = null;
         if (j >= 0 && COOK_PART_BEFORE.has(tokens[j])) part = partPhrase(toks, j);
-        else if (COOK_PART_AFTER.has(tokens[m.end + 1])) part = "il resto";
+        else if (COOK_PART_AFTER.has(tokens[m.end + 1])) part = { words: "il resto", frac: null };
         let pick = m.n.rows;
         if (m.n.groups.size > 1) {
           const g = stepGroup !== null && m.n.groups.has(stepGroup) ? stepGroup : lastGroup !== null && m.n.groups.has(lastGroup) ? lastGroup : null;
@@ -364,12 +370,24 @@
     // a later step tells ("il parmigiano rimasto"), its first mention shows "una parte (tot 150 g)".
     const inPart = new Set();
     for (const ms of perStep) for (const m of ms) if (m.part) m.pick.forEach((i) => inPart.add(i));
-    const label = (i, part) => part || (inPart.has(i) ? "una parte" : "");
+    const label = (i, part) => (part ? part.words : inPart.has(i) ? "una parte" : "");
+    // A fraction of the whole is calculated for the servings ("un terzo: 200 ml"); litres and kilos are
+    // worked out in millilitres and grams so that a third of 1 l reads "335 ml".
+    const fracDose = (r, f) => {
+      let q = scaleQty(r.qty, recipe.servings, servings) * f;
+      let u = r.unit;
+      if (u === "kg" || u === "l") {
+        q *= 1000;
+        u = u === "kg" ? "g" : "ml";
+      }
+      return formatQty(q, u);
+    };
     const shownDose = (i, part) => {
       const d = dose(rows[i]);
       const words = label(i, part);
       if (!words) return d;
-      if (d === "q.b.") return part || d;
+      if (d === "q.b.") return part ? part.words : d;
+      if (part && part.frac) return words + ": " + fracDose(rows[i], part.frac);
       return words + " (tot " + d + ")";
     };
     // Second pass: each row once, at its first mention.

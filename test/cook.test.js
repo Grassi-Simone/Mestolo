@@ -120,7 +120,7 @@ test("fractions, leftovers and spoonfuls are reported as the step writes them", 
     steps: ["Scalda un terzo del latte.", "Monta due terzi della panna.", "Aggiungi la farina rimanente.", "Unisci il restante zucchero.", "Sciogli una noce di burro.", "Versa un mestolo di brodo vegetale."],
   };
   assert.deepEqual(L.stepIngredients(r, 4).map((s) => s.map((x) => x.dose)), [
-    ["un terzo (tot 600 ml)"], ["due terzi (tot 300 ml)"], ["il resto (tot 300 g)"], ["il resto (tot 100 g)"], ["una noce (tot 80 g)"], ["un mestolo (tot 1 l)"],
+    ["un terzo: 200 ml"], ["due terzi: 200 ml"], ["il resto (tot 300 g)"], ["il resto (tot 100 g)"], ["una noce (tot 80 g)"], ["un mestolo (tot 1 l)"],
   ]);
 });
 
@@ -140,5 +140,15 @@ test("an uncertain ingredient used only in part reports the words for every prep
 
 test("a part of an ingredient without a quantity shows only the words, in lower case", () => {
   const r = { servings: 2, ingredients: [ing(null, "", "sale"), ing(50, "g", "burro")], steps: ["Aggiungi un pizzico di sale.", "Metà del burro va nella padella."] };
-  assert.deepEqual(L.stepIngredients(r, 2), [[row("sale", "un pizzico")], [row("burro", "metà (tot 50 g)")]]);
+  assert.deepEqual(L.stepIngredients(r, 2), [[row("sale", "un pizzico")], [row("burro", "metà: 25 g")]]);
+});
+
+test("fractions of the whole are calculated for the servings, half a piece is not", () => {
+  const r = {
+    servings: 2,
+    ingredients: [ing(4, "", "uova"), ing(1, "l", "brodo vegetale"), ing(200, "ml", "latte"), ing(2, "", "limoni")],
+    steps: ["Sbatti un quarto delle uova.", "Versa tre quarti del brodo vegetale.", "Scalda la metà del latte.", "Spremi mezzo limone."],
+  };
+  assert.deepEqual(L.stepIngredients(r, 2).map((s) => s.map((x) => x.dose)), [["un quarto: 1"], ["tre quarti: 750 ml"], ["metà: 100 ml"], ["mezzo (tot 2)"]]);
+  assert.deepEqual(L.stepIngredients(r, 4).map((s) => s.map((x) => x.dose)), [["un quarto: 2"], ["tre quarti: 1,5 l"], ["metà: 200 ml"], ["mezzo (tot 4)"]]);
 });

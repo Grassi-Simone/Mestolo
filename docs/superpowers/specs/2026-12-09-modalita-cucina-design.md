@@ -18,7 +18,7 @@ Simone vuole che Mestolo lo guidi mentre cucina: un passaggio alla volta, con gl
 ## Non obiettivi
 
 - Timer, sveglie e suoni: li imposta Simone con altre app (deciso da Simone il 9 dicembre).
-- Dosi calcolate per le frazioni scritte nel testo, come «metà del burro»: il riquadro riporta le parole del passaggio con il totale, «metà (tot 50 g)».
+- Dosi calcolate per le parti senza una frazione del totale, come «un po' di parmigiano» o «mezzo limone»: il riquadro riporta le parole del passaggio con il totale.
 - Lettura ad alta voce, comandi vocali, scorrimento con il dito tra i passaggi.
 - Aprire la modalità cucina dal Piano.
 
@@ -109,7 +109,7 @@ composto è chiaro.
 
 1. Ogni riga della lista compare una volta sola, nel primo passaggio che la nomina. Nei passaggi dopo non si ripete: «unisci le uova montate alla farina» non mostra di nuovo le uova. Quando il riquadro mostra più dosi perché la preparazione è incerta (regola 4), tutte quelle righe contano come già mostrate.
 2. La dose è quella della lista, ricalcolata con le porzioni. Se nella lista manca la quantità, la dose è «q.b.».
-3. Se il passaggio usa solo una parte dell'ingrediente, il riquadro riporta le parole del passaggio con il totale ricalcolato: «un terzo (tot 600 ml)», «un po' (tot 150 g)», «una noce (tot 80 g)» (scelto da Simone il 9 dicembre). Gli avanzi («rimasto», «rimanente», «il resto») diventano «il resto (tot …)». Se nella lista manca la quantità restano solo le parole, per esempio «un pizzico». Se la parte si capisce solo da un passaggio successivo («il parmigiano rimasto»), la prima menzione mostra «una parte (tot 150 g)». Lo si capisce da parole come «un po' di», «poco», «un filo di», «un velo di», «una parte di», «metà», «il resto», «rimasto», scritte subito prima del nome («un po' di parmigiano», «metà del burro») o subito dopo («il parmigiano rimasto»). «A metà cottura» non conta, perché non è attaccato a un ingrediente.
+3. Se il passaggio usa solo una parte dell'ingrediente, il riquadro riporta le parole del passaggio. Le frazioni del totale si calcolano per le porzioni: «un terzo: 200 ml», «metà: 25 g». Le altre parti hanno il totale: «un po' (tot 150 g)», «una noce (tot 80 g)», «mezzo (tot 2)» per «mezzo limone» (scelto da Simone il 9 dicembre). Gli avanzi («rimasto», «rimanente», «il resto») diventano «il resto (tot …)». Se nella lista manca la quantità restano solo le parole, per esempio «un pizzico». Se la parte si capisce solo da un passaggio successivo («il parmigiano rimasto»), la prima menzione mostra «una parte (tot 150 g)». Lo si capisce da parole come «un po' di», «poco», «un filo di», «un velo di», «una parte di», «metà», «il resto», «rimasto», scritte subito prima del nome («un po' di parmigiano», «metà del burro») o subito dopo («il parmigiano rimasto»). «A metà cottura» non conta, perché non è attaccato a un ingrediente.
 4. Quando un nome compare in più preparazioni con dosi diverse:
    - decide la preparazione degli altri ingredienti del passaggio, quelli che stanno in una preparazione sola, se indicano tutti la stessa;
    - se non basta, l'ultima preparazione riconosciuta nei passaggi precedenti;
