@@ -79,3 +79,14 @@ test("the instructions put bread in Altro and leave out what is filtered away in
   assert.match(doc, /pane, panini e piadine vanno in Altro/);
   assert.match(doc, /si filtra via/);
 });
+
+test("the instructions ask to call ingredients in the steps by their name in the list", () => {
+  assert.ok(doc.includes("con lo stesso nome della lista"));
+});
+
+test("the cooking mode finds every ingredient of the example in its steps", () => {
+  const out = JSON.parse(example());
+  const r = L.normalizeRecipe(Object.assign({}, out, { source: "claude" }), 1);
+  const found = L.stepIngredients(r, r.servings).flat().map((x) => x.name);
+  assert.deepEqual(found.slice().sort(), r.ingredients.map((i) => i.name).sort());
+});

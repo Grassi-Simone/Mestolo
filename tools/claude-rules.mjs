@@ -50,7 +50,8 @@ function rules() {
       'uguale per tutti gli ingredienti di quella preparazione e ripetuto se un ingrediente compare in due preparazioni; "" se la ricetta non ha preparazioni separate. Non scrivere la preparazione in "note".',
     '"aisle": reparto del supermercato, uno tra: ' + L.AISLES.join("; ") + ".",
     '"steps": passaggi dettagliati e in ordine, come in un buon libro di cucina, senza numeri iniziali, un\'azione principale per passaggio. ' +
-      'Ogni passaggio nomina gli ingredienti che usa: mai "tutti gli ingredienti" o "gli ingredienti della salsa", elencali per nome. ' +
+      'Ogni passaggio nomina gli ingredienti che usa con lo stesso nome della lista (se nella lista c\'è "latte intero", scrivi "il latte intero", non "il latte"): ' +
+      'mai "tutti gli ingredienti" o "gli ingredienti della salsa", elencali per nome. ' +
       'Non ripetere le dosi: sono già nella lista e cambiano con le porzioni (frazioni come "metà del burro" vanno bene). ' +
       "Se il materiale è sbrigativo, amplialo con le indicazioni pratiche che servono a chi cucina: recipienti, fuoco, consistenza da ottenere, come capire che è pronto. " +
       'Tempi e temperature che il materiale non dà aggiungili solo se servono, preceduti da "circa". ' +
