@@ -1,0 +1,86 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const L = require("../src/logic.js");
+
+const ing = (qty, unit, name, note, group) => ({ qty, unit, name, note: note || "", group: group || "" });
+const row = (name, dose, note) => ({ name, note: note || "", dose });
+const torta = [
+  ing(200, "g", "farina", "", "Per l'impasto"), ing(100, "g", "zucchero", "", "Per l'impasto"), ing(2, "", "uova", "", "Per l'impasto"),
+  ing(30, "g", "zucchero", "", "Per la copertura"), ing(2, "", "mele", "", "Per la copertura"),
+];
+
+test("stepIngredients shows each ingredient in the first step that names it, with the dose for the servings", () => {
+  const pasta = {
+    servings: 2,
+    ingredients: [ing(180, "g", "spaghetti"), ing(150, "g", "guanciale", "a listarelle"), ing(50, "g", "pecorino romano", "grattugiato"), ing(null, "", "pepe nero")],
+    steps: ["Rosola il guanciale in padella senza olio.", "Sbatti il pecorino romano con il pepe nero.", "Scola gli spaghetti e uniscili al guanciale."],
+  };
+  assert.deepEqual(L.stepIngredients(pasta, 2), [
+    [row("guanciale", "150 g", "a listarelle")],
+    [row("pecorino romano", "50 g", "grattugiato"), row("pepe nero", "q.b.")],
+    [row("spaghetti", "180 g")],
+  ]);
+  assert.equal(L.stepIngredients(pasta, 4)[0][0].dose, "300 g");
+});
+
+test("a step that uses only part of an ingredient shows q.b. with the total", () => {
+  const lasagna = {
+    servings: 4,
+    ingredients: [ing(150, "g", "parmigiano reggiano", "grattugiato"), ing(50, "g", "burro"), ing(2, "cucchiaio", "olio extravergine")],
+    steps: ["Copri con la besciamella e un po' di parmigiano reggiano.", "A metà cottura aggiungi il burro.", "Completa con un filo d'olio extravergine."],
+  };
+  const out = L.stepIngredients(lasagna, 4);
+  assert.equal(out[0][0].dose, "q.b. (tot 150 g)");
+  assert.equal(out[1][0].dose, "50 g");
+  assert.equal(out[2][0].dose, "q.b. (tot 2 cucchiai)");
+  assert.equal(L.stepIngredients(lasagna, 8)[0][0].dose, "q.b. (tot 300 g)");
+  const resto = { servings: 4, ingredients: [ing(150, "g", "parmigiano reggiano")], steps: ["Spolvera con il parmigiano reggiano rimasto."] };
+  assert.deepEqual(L.stepIngredients(resto, 4), [[row("parmigiano reggiano", "q.b. (tot 150 g)")]]);
+});
+
+test("an ingredient in two preparations takes the preparation of its step, or of the last step that had one", () => {
+  const r = { servings: 6, ingredients: torta, steps: ["Monta le uova con lo zucchero.", "Aggiungi la farina.", "Sbuccia le mele e tagliale a fette.", "Cospargi le fette con lo zucchero."] };
+  assert.deepEqual(L.stepIngredients(r, 6), [[row("uova", "2"), row("zucchero", "100 g")], [row("farina", "200 g")], [row("mele", "2")], [row("zucchero", "30 g")]]);
+});
+
+test("when the preparation stays uncertain the box shows every dose with its preparation, once", () => {
+  const r = { servings: 6, ingredients: torta, steps: ["Pesa lo zucchero.", "Monta le uova con lo zucchero."] };
+  assert.deepEqual(L.stepIngredients(r, 6), [[row("zucchero", "100 g per l'impasto · 30 g per la copertura")], [row("uova", "2")]]);
+});
+
+test("the same name with the same dose in several preparations is shown once, without preparations", () => {
+  const r = { servings: 2, ingredients: [ing(null, "", "sale", "", "Per la pasta"), ing(null, "", "sale", "", "Per il sugo")], steps: ["Porta a bollore l'acqua con il sale."] };
+  assert.deepEqual(L.stepIngredients(r, 2), [[row("sale", "q.b.")]]);
+});
+
+test("names are found in the singular or plural, after an apostrophe and by their main word", () => {
+  const forme = {
+    servings: 2,
+    ingredients: [ing(2, "", "uova"), ing(1, "", "cipolla"), ing(250, "ml", "latte intero"), ing(2, "", "coste di sedano"), ing(2, "cucchiaio", "olio extravergine")],
+    steps: ["Sbatti l'uovo.", "Trita le cipolle e il sedano.", "Versa il latte e un goccio dell'olio."],
+  };
+  assert.deepEqual(L.stepIngredients(forme, 2), [
+    [row("uova", "2")],
+    [row("cipolla", "1"), row("coste di sedano", "2")],
+    [row("latte intero", "250 ml"), row("olio extravergine", "q.b. (tot 2 cucchiai)")],
+  ]);
+});
+
+test("an adjective alone or a main word shared by two names finds nothing", () => {
+  const r = { servings: 2, ingredients: [ing(250, "ml", "latte intero"), ing(200, "ml", "latte di cocco"), ing(1, "", "uovo")], steps: ["Frulla l'uovo intero.", "Versa il latte."] };
+  assert.deepEqual(L.stepIngredients(r, 2), [[row("uovo", "1")], []]);
+});
+
+test("when two names overlap the longer one wins", () => {
+  const r = {
+    servings: 4,
+    ingredients: [ing(40, "g", "farina", "", "Per la besciamella"), ing(6, "cucchiaio", "farina tipo 2", "", "Per le crespelle"), ing(100, "g", "zucchero"), ing(2, "cucchiaio", "zucchero di canna")],
+    steps: ["Setaccia la farina tipo 2.", "Cospargi con lo zucchero di canna."],
+  };
+  assert.deepEqual(L.stepIngredients(r, 4), [[row("farina tipo 2", "6 cucchiai")], [row("zucchero di canna", "2 cucchiai")]]);
+});
+
+test("a recipe without ingredients or without steps gives empty boxes", () => {
+  assert.deepEqual(L.stepIngredients({ servings: 2, ingredients: [], steps: ["Servi subito."] }, 2), [[]]);
+  assert.deepEqual(L.stepIngredients({ servings: 2, ingredients: [ing(1, "", "mela")], steps: [] }, 2), []);
+});

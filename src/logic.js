@@ -258,6 +258,94 @@
     return groups.filter((g) => g.items.length);
   }
 
+  // ---------- cooking mode: the ingredients each step uses ----------
+  // Steps never repeat doses (they change with the servings), so the cooking mode finds in each step the
+  // ingredients it names and shows them with the dose from the list, once, at their first mention.
+  const COOK_CONTAINERS = new Set("costa coste spicchio spicchi foglia foglie rametto rametti ciuffo ciuffi fetta fette cubetto cubetti gambo gambi mazzetto bustina bustine pizzico filetto filetti".split(" "));
+  const COOK_LINKS = new Set("di del dello della dei degli delle d dell l il lo la i gli le".split(" "));
+  const COOK_PART_BEFORE = new Set("po poco poca pochi poche filo velo parte meta resto goccio pizzico spolverata".split(" "));
+  const COOK_PART_AFTER = new Set("rimasto rimasta rimasti rimaste restante restanti".split(" "));
+  const cookWords = (s) => normText(s).replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+  const cookStem = (w) => (w.length > 3 && /[aeio]$/.test(w) ? w.slice(0, -1) : w);
+  const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+
+  function stepIngredients(recipe, servings) {
+    const rows = groupIngredients((recipe && recipe.ingredients) || []).flatMap((g) => g.items);
+    const steps = ((recipe && recipe.steps) || []).map((s) => (typeof s === "string" ? s : ""));
+    // One entry per distinct name: its stems, the rows that carry it and, for a name of several words,
+    // the main word that can find it alone.
+    const names = new Map();
+    rows.forEach((r, i) => {
+      const words = cookWords(r.name);
+      if (!words.length) return;
+      const stems = words.map(cookStem);
+      const key = stems.join(" ");
+      if (!names.has(key)) names.set(key, { key, stems, words, rows: [] });
+      names.get(key).rows.push(i);
+    });
+    for (const n of names.values()) {
+      let head = null;
+      if (n.words.length > 1) {
+        let at = 0;
+        if (COOK_CONTAINERS.has(n.words[0])) {
+          const di = n.words.findIndex((w, k) => k > 0 && (w === "di" || w === "d"));
+          at = di > 0 ? di + 1 : -1;
+        }
+        const w = at >= 0 ? n.words[at] : null;
+        if (w && w.length >= 4) {
+          const s = cookStem(w);
+          const shared = [...names.values()].some((o) => o.key !== n.key && o.stems.includes(s));
+          if (!shared) head = s;
+        }
+      }
+      n.head = head;
+      n.groups = new Set(n.rows.map((i) => rows[i].group || ""));
+    }
+    const dose = (r) => formatQty(scaleQty(r.qty, recipe.servings, servings), r.unit);
+    const shown = new Set();
+    let lastGroup = null;
+    return steps.map((text) => {
+      const tokens = cookWords(text);
+      const stems = tokens.map(cookStem);
+      const found = [];
+      for (const n of names.values()) {
+        const len = n.stems.length;
+        for (let i = 0; i + len <= stems.length; i++) {
+          if (n.stems.every((s, k) => stems[i + k] === s)) found.push({ n, start: i, end: i + len - 1, len, full: true });
+        }
+        if (n.head) stems.forEach((s, i) => s === n.head && found.push({ n, start: i, end: i, len: 1, full: false }));
+      }
+      // Longest match first; at equal length the whole name beats the main word; no overlaps.
+      found.sort((a, b) => b.len - a.len || Number(b.full) - Number(a.full) || a.start - b.start);
+      const taken = [];
+      for (const m of found) if (!taken.some((t) => m.start <= t.end && t.start <= m.end)) taken.push(m);
+      taken.sort((a, b) => a.start - b.start);
+      const single = new Set(taken.filter((m) => m.n.groups.size === 1).map((m) => [...m.n.groups][0]));
+      const stepGroup = single.size === 1 ? [...single][0] : null;
+      const out = [];
+      for (const m of taken) {
+        let j = m.start - 1;
+        for (let skip = 0; j >= 0 && skip < 2 && COOK_LINKS.has(tokens[j]); skip++) j--;
+        const part = (j >= 0 && COOK_PART_BEFORE.has(tokens[j])) || COOK_PART_AFTER.has(tokens[m.end + 1]);
+        let pick = m.n.rows;
+        if (m.n.groups.size > 1) {
+          const g = stepGroup !== null && m.n.groups.has(stepGroup) ? stepGroup : lastGroup !== null && m.n.groups.has(lastGroup) ? lastGroup : null;
+          if (g !== null) pick = pick.filter((i) => (rows[i].group || "") === g);
+        }
+        const fresh = pick.filter((i) => !shown.has(i));
+        if (!fresh.length) continue;
+        fresh.forEach((i) => shown.add(i));
+        const first = rows[fresh[0]];
+        const same = fresh.every((i) => rows[i].qty === first.qty && (rows[i].unit || "") === (first.unit || ""));
+        let d = same ? dose(first) : fresh.map((i) => dose(rows[i]) + (rows[i].group ? " " + lowerFirst(rows[i].group) : "")).join(" · ");
+        if (part && d !== "q.b.") d = "q.b. (tot " + d + ")";
+        out.push({ name: first.name, note: first.note || "", dose: d });
+      }
+      if (stepGroup !== null) lastGroup = stepGroup;
+      return out;
+    });
+  }
+
   function normIngredient(raw) {
     const ing = typeof raw === "string" ? parseIngredientLine(raw) : raw && typeof raw === "object" ? raw : null;
     if (!ing) return null;
@@ -565,7 +653,7 @@
     COURSES, AISLES, MEALS, normalizeRecipe, parseIngredientLine,
     dateKey, parseKey, addDays, mondayOf, weekDays, weekLabel, dayLabel, MONTHS,
     buildGrocery, groceryLine, groceryText, dayKcal, ingredientKey, groupIngredients,
-    authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition, readyRecipe,
+    authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition, readyRecipe, stepIngredients,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MestoloLogic = api;
