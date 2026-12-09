@@ -84,3 +84,31 @@ test("a recipe without ingredients or without steps gives empty boxes", () => {
   assert.deepEqual(L.stepIngredients({ servings: 2, ingredients: [], steps: ["Servi subito."] }, 2), [[]]);
   assert.deepEqual(L.stepIngredients({ servings: 2, ingredients: [ing(1, "", "mela")], steps: [] }, 2), []);
 });
+
+const marked = (t) => L.markTimes(t).filter((s) => s.mark).map((s) => s.text);
+
+test("markTimes marks times and oven temperatures, with circa and almeno", () => {
+  assert.deepEqual(marked("Inforna a 180 °C per 45 minuti."), ["180 °C", "45 minuti"]);
+  assert.deepEqual(marked("Cuoci per circa 10 minuti, poi per circa 1 ora e 30 minuti."), ["circa 10 minuti", "circa 1 ora e 30 minuti"]);
+  assert.deepEqual(marked("Lascia lievitare 1 ora e mezza."), ["1 ora e mezza"]);
+  assert.deepEqual(marked("Cuoci 30-40 secondi per lato."), ["30-40 secondi"]);
+  assert.deepEqual(marked("Cuoci in pentola a pressione per almeno un'ora."), ["almeno un'ora"]);
+  assert.deepEqual(marked("Scalda il forno a 250 gradi."), ["250 gradi"]);
+  assert.deepEqual(marked("Cuoci le uova per 6 minuti e mezzo."), ["6 minuti e mezzo"]);
+});
+
+test("markTimes leaves vague times alone and keeps the text whole", () => {
+  assert.deepEqual(marked("Lascia riposare qualche minuto, poi un paio di minuti ancora. A metà cottura gira."), []);
+  const t = "Inforna a 180 °C per circa 20 minuti.";
+  assert.equal(L.markTimes(t).map((s) => s.text).join(""), t);
+  assert.deepEqual(L.markTimes(""), []);
+});
+
+test("freshCook keeps a saved cooking session for 6 hours", () => {
+  const now = 1796800000000;
+  assert.equal(L.COOK_TTL, 6 * 60 * 60 * 1000);
+  assert.equal(L.freshCook({ at: now - L.COOK_TTL + 1000 }, now), true);
+  assert.equal(L.freshCook({ at: now - L.COOK_TTL - 1000 }, now), false);
+  assert.equal(L.freshCook(null, now), false);
+  assert.equal(L.freshCook({}, now), false);
+});

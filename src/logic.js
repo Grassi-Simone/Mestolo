@@ -346,6 +346,34 @@
     });
   }
 
+  // Times and oven temperatures in a step, to highlight: "circa 10 minuti", "1 ora e mezza", "180 °C".
+  // Vague times ("qualche minuto", "un paio di minuti") are left alone.
+  const TIME_NUM = "(?:\\d+(?:[.,]\\d+)?(?:\\s*[-–]\\s*\\d+(?:[.,]\\d+)?)?|un['’]|mezz['’]|una|uno|un|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|dodici|quindici|venti|trenta|quaranta|cinquanta)";
+  const TIME_RE = new RegExp(
+    "(?<![\\p{L}\\d])(?:(?:(?:circa|almeno|altri|ancora)\\s+)?" + TIME_NUM + "\\s*(?:secondi|secondo|minuti|minuto|min|ore|ora)(?![\\p{L}\\d])" +
+      "(?:\\s+e\\s+(?:mezzo|mezza|\\d+\\s*minuti)(?![\\p{L}\\d]))?" +
+      "|\\d+\\s*(?:°\\s*C(?![\\p{L}\\d])|°|gradi(?![\\p{L}\\d])))",
+    "giu"
+  );
+  function markTimes(text) {
+    const s = String(text == null ? "" : text);
+    const out = [];
+    let at = 0;
+    for (const m of s.matchAll(TIME_RE)) {
+      if (m.index > at) out.push({ text: s.slice(at, m.index), mark: false });
+      out.push({ text: m[0], mark: true });
+      at = m.index + m[0].length;
+    }
+    if (at < s.length) out.push({ text: s.slice(at), mark: false });
+    return out;
+  }
+
+  // A cooking session saved on the phone is resumed for 6 hours.
+  const COOK_TTL = 6 * 60 * 60 * 1000;
+  function freshCook(saved, now) {
+    return !!saved && typeof saved.at === "number" && now - saved.at <= COOK_TTL;
+  }
+
   function normIngredient(raw) {
     const ing = typeof raw === "string" ? parseIngredientLine(raw) : raw && typeof raw === "object" ? raw : null;
     if (!ing) return null;
@@ -653,7 +681,7 @@
     COURSES, AISLES, MEALS, normalizeRecipe, parseIngredientLine,
     dateKey, parseKey, addDays, mondayOf, weekDays, weekLabel, dayLabel, MONTHS,
     buildGrocery, groceryLine, groceryText, dayKcal, ingredientKey, groupIngredients,
-    authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition, readyRecipe, stepIngredients,
+    authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition, readyRecipe, stepIngredients, markTimes, freshCook, COOK_TTL,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MestoloLogic = api;
