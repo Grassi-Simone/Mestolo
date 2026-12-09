@@ -73,3 +73,9 @@ test("the instructions fix obvious mistakes in the material and keep the times i
   assert.match(doc, /dose che rovinerebbe il piatto/);
   assert.match(doc, /6 minuti e mezzo restano 6 minuti e mezzo/);
 });
+
+test("the instructions put bread in Altro and leave out what is filtered away into something else", () => {
+  // 9 December: panini filed as "Piatto unico"; almond biscuits counted all the almonds, though the drink is filtered off.
+  assert.match(doc, /pane, panini e piadine vanno in Altro/);
+  assert.match(doc, /si filtra via/);
+});

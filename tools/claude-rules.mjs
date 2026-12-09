@@ -36,7 +36,7 @@ function rules() {
     '"author": chi ha creato la ricetta, come compare nel materiale: nome e cognome della persona (chef, creator, autore del libro o del blog) se si vedono, ' +
       'altrimenti il nome dell\'account con la @; "" se non c\'è. Non usare chi ha commentato, chi è taggato o il nome del sito. ' +
       'Unica eccezione: le ricette di GialloZafferano, dal sito o dai suoi screenshot, hanno come autore "GialloZafferano".',
-    '"course" è uno tra: ' + L.COURSES.join(", ") + ".",
+    '"course" è uno tra: ' + L.COURSES.join(", ") + "; pane, panini e piadine vanno in Altro.",
     '"servings": porzioni indicate; se mancano, stimale dalle quantità.',
     '"prepMin": minuti interi di preparazione attiva; se il materiale non li dà, una tua stima prudente.',
     '"cookMin": minuti interi, la somma dei tempi di cottura che scrivi nei passaggi, compresi quelli stimati con "circa"; ' +
@@ -63,7 +63,8 @@ function rules() {
       'come li farebbe un cuoco esperto, con tempi e temperature preceduti da "circa", e scrivi nelle note che quei valori sono indicativi.',
     '"grams": peso in grammi della dose di quell\'ingrediente; per pezzi, cucchiai, pizzichi e q.b. stimalo dalla ricetta.',
     '"eaten": parte della dose che finisce davvero nel piatto, da 0 a 1: di solito 1; meno per l\'olio di frittura, la panatura o la pastella che avanzano, ' +
-      "le marinate e il sale dell'acqua di cottura che si buttano.",
+      "le marinate e il sale dell'acqua di cottura che si buttano, e per quello che si filtra via e finisce altrove " +
+      "(nei biscotti fatti con la polpa di mandorle, la parte delle mandorle che resta nella bevanda).",
     '"per100": valori per 100 g dell\'ingrediente come lo compri: kcal, proteine (protein), carboidrati (carbs) e grassi (fat), numeri.',
     '"nutrition": tua stima per UNA porzione: kcal, proteine (protein), carboidrati (carbs) e grassi (fat) in grammi, numeri interi; serve solo se i valori degli ingredienti mancano.',
     '"notes": consigli, varianti o conservazione presenti nel materiale, altrimenti "".',
