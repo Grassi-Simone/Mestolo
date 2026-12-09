@@ -569,6 +569,25 @@
     return { kcal: Math.round(tot.kcal / s), protein: Math.round(tot.protein / s), carbs: Math.round(tot.carbs / s), fat: Math.round(tot.fat / s) };
   }
 
+  // ---------- rating and order ----------
+  // The rating is a whole number of stars from 1 to 5; 0 means "not rated yet".
+  function normRating(v) {
+    return Number.isInteger(v) && v >= 1 && v <= 5 ? v : 0;
+  }
+  // How the recipe book can be ordered: date added (newest first), rating (best first, unrated last) or
+  // name (A to Z, ignoring case and accents). Equal ratings and names fall back to the date added.
+  const SORTS = ["recenti", "voto", "nome"];
+  function sortRecipes(list, order) {
+    const recent = (a, b) => (b.createdAt || 0) - (a.createdAt || 0) || (b.updatedAt || 0) - (a.updatedAt || 0);
+    const by =
+      order === "voto"
+        ? (a, b) => normRating(b.rating) - normRating(a.rating) || recent(a, b)
+        : order === "nome"
+          ? (a, b) => String(a.title || "").localeCompare(String(b.title || ""), "it", { sensitivity: "base" }) || recent(a, b)
+          : recent;
+    return list.slice().sort(by);
+  }
+
   function normalizeRecipe(raw, now) {
     const r = raw && typeof raw === "object" ? raw : {};
     const out = {};
@@ -587,6 +606,7 @@
     out.notes = String(r.notes == null ? "" : r.notes).trim().slice(0, 2000);
     out.photoId = typeof r.photoId === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(r.photoId) ? r.photoId : null;
     out.favorite = r.favorite === true;
+    out.rating = normRating(r.rating);
     out.source = SOURCES.includes(r.source) ? r.source : "manuale";
     out.sourceText = String(r.sourceText == null ? "" : r.sourceText).slice(0, 20000);
     out.createdAt = Number.isFinite(r.createdAt) ? r.createdAt : now;
@@ -742,7 +762,7 @@
     COURSES, AISLES, MEALS, normalizeRecipe, parseIngredientLine,
     dateKey, parseKey, addDays, mondayOf, weekDays, weekLabel, dayLabel, MONTHS,
     buildGrocery, groceryLine, groceryText, dayKcal, ingredientKey, groupIngredients,
-    authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition, readyRecipe, stepIngredients, DOSE_SEP, markTimes, freshCook, COOK_TTL,
+    authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition, readyRecipe, stepIngredients, DOSE_SEP, markTimes, freshCook, COOK_TTL, normRating, SORTS, sortRecipes,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MestoloLogic = api;
