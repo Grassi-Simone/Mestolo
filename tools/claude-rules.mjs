@@ -53,7 +53,11 @@ function rules() {
       'Ogni passaggio nomina gli ingredienti che usa: mai "tutti gli ingredienti" o "gli ingredienti della salsa", elencali per nome. ' +
       'Non ripetere le dosi: sono già nella lista e cambiano con le porzioni (frazioni come "metà del burro" vanno bene). ' +
       "Se il materiale è sbrigativo, amplialo con le indicazioni pratiche che servono a chi cucina: recipienti, fuoco, consistenza da ottenere, come capire che è pronto. " +
-      'Tempi e temperature che il materiale non dà aggiungili solo se servono, preceduti da "circa".',
+      'Tempi e temperature che il materiale non dà aggiungili solo se servono, preceduti da "circa". ' +
+      'Quelli che il materiale dà usali così come sono: 6 minuti e mezzo restano 6 minuti e mezzo.',
+    // Shoyu ramen, 9 December: "25 ml di sale" in the pork seasoning (surely sake) was kept, with only a note.
+    "Se il materiale contiene un errore evidente (una dose impossibile, un ingrediente che non torna con il resto della ricetta), " +
+      "usa la lettura più probabile e scrivi nelle note cosa hai corretto. Non lasciare mai una dose che rovinerebbe il piatto.",
     // Ribs given only "Seconda cottura: 250 gradi 10 min" came out baked 10 minutes in all (8 December).
     'Se il materiale nomina una fase senza descriverla (per esempio una "seconda cottura" senza la prima), aggiungi i passaggi che mancano ' +
       'come li farebbe un cuoco esperto, con tempi e temperature preceduti da "circa", e scrivi nelle note che quei valori sono indicativi.',

@@ -65,3 +65,11 @@ test("a link that does not open gets its error inside the json block, and the bl
   assert.match(doc, /\{"mestolo": 1, "error": "Non riesco ad aprire il link/);
   assert.match(doc, /mai in un artifact/);
 });
+
+test("the instructions fix obvious mistakes in the material and keep the times it gives", () => {
+  // Shoyu ramen, 9 December: "25 ml di sale" (sake) was kept and the 6 and a half minutes became "circa 7".
+  assert.match(doc, /errore evidente/);
+  assert.match(doc, /lettura più probabile/);
+  assert.match(doc, /dose che rovinerebbe il piatto/);
+  assert.match(doc, /6 minuti e mezzo restano 6 minuti e mezzo/);
+});
