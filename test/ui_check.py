@@ -791,6 +791,82 @@ def task_cucina_ripresa(browser):
 TASKS["cucina-ripresa"] = task_cucina_ripresa
 
 
+DUBBIO = {"rdubbio": {
+    "title": "Crostata di prova", "course": "Dolce", "servings": 6,
+    "ingredients": [
+        {"qty": 100, "unit": "g", "name": "zucchero", "note": "", "aisle": "Dispensa", "group": "Per la frolla"},
+        {"qty": 30, "unit": "g", "name": "zucchero", "note": "", "aisle": "Dispensa", "group": "Per la copertura decorativa"},
+        {"qty": 20, "unit": "g", "name": "zucchero", "note": "", "aisle": "Dispensa", "group": "Per la glassa"},
+    ],
+    "steps": ["Pesa lo zucchero."],
+}}
+
+
+def task_cucina_dosi(browser):
+    # an uncertain dose: the name stays readable inside the box, one dose per line
+    page = open_page(browser, opts={"extra": DUBBIO}, hash_="#cucina-rdubbio")
+    page.click("[data-act='cook-start']", timeout=5000)
+    box = page.locator(".cook-box")
+    name = box.locator(".n")
+    expect(name).to_have_text("zucchero")
+    b, n = box.bounding_box(), name.bounding_box()
+    assert n["width"] >= 60 and n["x"] >= b["x"] and n["x"] + n["width"] <= b["x"] + b["width"], (b, n)
+    assert box.evaluate("e => e.scrollWidth <= e.clientWidth"), box.evaluate("e => [e.scrollWidth, e.clientWidth]")
+    expect(box.locator(".q li")).to_have_text(["100 g per la frolla", "30 g per la copertura decorativa", "20 g per la glassa"])
+    shot(page, "cucina-dosi")
+    page.context.close()
+
+
+def task_cucina_fine(browser):
+    # «Fine», then Android back: cooking stays closed and nothing is saved
+    page = open_page(browser, hash_="#ricette")
+    page.click("text=Torta di mele della nonna", timeout=5000)
+    page.click("[data-act='cook']")
+    page.click("[data-act='cook-start']")
+    for _ in range(3):
+        page.click("[data-act='cook-next']")
+    expect(page).to_have_url(re.compile(r"#r-rtorta3$"))
+    page.go_back()
+    expect(page).to_have_url(re.compile(r"#ricette$"))
+    assert page.evaluate("localStorage.getItem('mestolo-cucina')") is None
+    # ✕ does not leave the cooking behind the recipe either
+    page.click("text=Torta di mele della nonna")
+    page.click("[data-act='cook']")
+    page.click("[data-act='cook-close']")
+    expect(page).to_have_url(re.compile(r"#r-rtorta3$"))
+    page.go_back()
+    expect(page).to_have_url(re.compile(r"#ricette$"))
+    page.context.close()
+
+
+def task_cucina_porzioni(browser):
+    # servings changed on the recipe page reach a cooking already started
+    page = open_page(browser, hash_="#r-rtorta3")
+    page.click("[data-act='cook']", timeout=5000)
+    page.click("[data-act='cook-start']")
+    page.click("[data-act='cook-close']")
+    for _ in range(4):
+        page.click("[data-act='serv-plus']")
+    expect(page.locator(".stepper output").first).to_have_text("12 porzioni")
+    page.click("[data-act='cook']")
+    expect(page.locator(".cook-count")).to_have_text("1 di 3")
+    expect(page.locator(".cook-box .cook-ing").filter(has_text="zucchero")).to_contain_text("225 g")
+    # also after Android closed Mestolo: the saved cooking takes the new servings
+    page.click("[data-act='cook-close']")
+    page.reload()
+    for _ in range(4):
+        page.click("[data-act='serv-minus']", timeout=5000)
+    expect(page.locator(".stepper output").first).to_have_text("4 porzioni")
+    page.click("[data-act='cook']")
+    expect(page.locator(".cook-box .cook-ing").filter(has_text="zucchero")).to_contain_text("75 g")
+    page.context.close()
+
+
+TASKS["cucina-dosi"] = task_cucina_dosi
+TASKS["cucina-fine"] = task_cucina_fine
+TASKS["cucina-porzioni"] = task_cucina_porzioni
+
+
 def main():
     wanted = sys.argv[1:] or list(TASKS)
     with sync_playwright() as p:

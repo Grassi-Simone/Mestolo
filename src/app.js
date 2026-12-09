@@ -46,7 +46,7 @@
     plan: [], grocery: { checked: {}, extras: [] },
     query: "", course: "", favOnly: false, servings: {}, group: "reparto",
     can: { write: true, photos: false },
-    cook: null, cookNag: null,
+    cook: null, cookNag: null, cookFrom: null,
   };
   let db = null, assets = null, user = null, backup = null;
   const rec = (id) => state.recipes.get(id);
@@ -408,6 +408,19 @@
     if (!r) return;
     const cur = state.servings[r.id] || r.servings;
     state.servings[r.id] = Math.min(50, Math.max(1, cur + delta));
+    if (state.cook && state.cook.id === r.id) {
+      state.cook.servings = state.servings[r.id];
+      saveCook();
+    } else {
+      const saved = loadCook();
+      if (saved && saved.id === r.id && L.freshCook(saved, Date.now())) {
+        try {
+          localStorage.setItem(COOK_KEY, JSON.stringify(Object.assign(saved, { servings: state.servings[r.id], at: Date.now() })));
+        } catch (e) {
+          /* storage blocked: the cooking keeps its servings */
+        }
+      }
+    }
     renderDetail();
   }
 
@@ -501,6 +514,16 @@
     return '<span class="q">' + esc(dose) + '</span><span class="n">' + esc(name) + "</span>" + (note ? "<small>" + esc(note) + "</small>" : "");
   }
 
+  // When the preparation stays uncertain the doses come joined: the name goes first, then one dose per line.
+  function cookBoxRowHTML(x) {
+    const parts = x.dose.split(L.DOSE_SEP);
+    if (parts.length === 1) return '<div class="cook-ing">' + cookIngHTML(x.dose, x.name, x.note) + "</div>";
+    return (
+      '<div class="cook-ing multi"><span class="n">' + esc(x.name) + "</span>" + (x.note ? "<small>" + esc(x.note) + "</small>" : "") +
+      '<ul class="q">' + parts.map((d) => "<li>" + esc(d) + "</li>").join("") + "</ul></div>"
+    );
+  }
+
   function renderCook() {
     const r = rec(state.param);
     if (!r) {
@@ -540,7 +563,7 @@
     } else {
       const ings = L.stepIngredients(r, c.servings)[c.step - 1] || [];
       body =
-        (ings.length ? '<div class="cook-box">' + ings.map((x) => '<div class="cook-ing">' + cookIngHTML(x.dose, x.name, x.note) + "</div>").join("") + "</div>" : "") +
+        (ings.length ? '<div class="cook-box">' + ings.map(cookBoxRowHTML).join("") + "</div>" : "") +
         '<p class="cook-text">' + L.markTimes(r.steps[c.step - 1]).map((p) => (p.mark ? "<mark>" + esc(p.text) + "</mark>" : esc(p.text))).join("") + "</p>";
       left = '<button type="button" class="btn" data-act="cook-prev">' + icon("left") + "Indietro</button>";
       mid = c.step + " di " + n;
@@ -569,7 +592,15 @@
     if (state.cook.step < r.steps.length) return cookGo(state.cook.step + 1);
     state.cook = null;
     forgetCook();
-    go("r-" + r.id);
+    cookLeave(r.id);
+  }
+  // Opened from the recipe page, cooking mode closes by going back to it; otherwise (the strip, a reopened
+  // app) it takes the place of its own history entry. Either way Android's back never reopens it.
+  function cookLeave(id) {
+    const from = state.cookFrom;
+    state.cookFrom = null;
+    if (from === "r-" + id && history.length > 1) history.back();
+    else location.replace("#r-" + id);
   }
   function cookServings(delta) {
     const c = state.cook;
@@ -1429,11 +1460,14 @@
     },
     fav: () => toggleFav(),
     edit: () => go("modifica-" + state.param),
-    cook: () => go("cucina-" + state.param),
+    cook: () => {
+      state.cookFrom = "r-" + state.param;
+      go("cucina-" + state.param);
+    },
     "cook-start": () => cookGo(1),
     "cook-prev": () => state.cook && cookGo(state.cook.step - 1),
     "cook-next": () => cookNext(),
-    "cook-close": () => go("r-" + state.param),
+    "cook-close": () => cookLeave(state.param),
     "cook-check": (b) => cookCheck(b),
     "cook-minus": () => cookServings(-1),
     "cook-resume": () => {

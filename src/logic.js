@@ -263,11 +263,13 @@
   // ingredients it names and shows them with the dose from the list, once, at their first mention.
   const COOK_CONTAINERS = new Set("costa coste spicchio spicchi foglia foglie rametto rametti ciuffo ciuffi fetta fette cubetto cubetti gambo gambi mazzetto bustina bustine pizzico filetto filetti".split(" "));
   const COOK_LINKS = new Set("di del dello della dei degli delle d dell l il lo la i gli le".split(" "));
-  const COOK_PART_BEFORE = new Set("po poco poca pochi poche filo velo parte meta resto goccio pizzico spolverata".split(" "));
-  const COOK_PART_AFTER = new Set("rimasto rimasta rimasti rimaste restante restanti".split(" "));
+  const COOK_PART_BEFORE = new Set("po poco poca pochi poche filo velo parte meta resto goccio pizzico spolverata terzo terzi quarto quarti mezzo mezza restante restanti rimanente rimanenti noce mestolo mestoli manciata cucchiaio cucchiai cucchiaino cucchiaini qualche".split(" "));
+  const COOK_PART_AFTER = new Set("rimasto rimasta rimasti rimaste restante restanti rimanente rimanenti".split(" "));
   const cookWords = (s) => normText(s).replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
   const cookStem = (w) => (w.length > 3 && /[aeio]$/.test(w) ? w.slice(0, -1) : w);
   const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+  // Joins the doses of an ingredient whose preparation stays uncertain; the screen shows one per line.
+  const DOSE_SEP = " · ";
 
   function stepIngredients(recipe, servings) {
     const rows = groupIngredients((recipe && recipe.ingredients) || []).flatMap((g) => g.items);
@@ -302,9 +304,9 @@
       n.groups = new Set(n.rows.map((i) => rows[i].group || ""));
     }
     const dose = (r) => formatQty(scaleQty(r.qty, recipe.servings, servings), r.unit);
-    const shown = new Set();
+    // First pass: what each step names, the rows each mention points to, and whether it uses only a part.
     let lastGroup = null;
-    return steps.map((text) => {
+    const perStep = steps.map((text) => {
       const tokens = cookWords(text);
       const stems = tokens.map(cookStem);
       const found = [];
@@ -322,8 +324,7 @@
       taken.sort((a, b) => a.start - b.start);
       const single = new Set(taken.filter((m) => m.n.groups.size === 1).map((m) => [...m.n.groups][0]));
       const stepGroup = single.size === 1 ? [...single][0] : null;
-      const out = [];
-      for (const m of taken) {
+      const mentions = taken.map((m) => {
         let j = m.start - 1;
         for (let skip = 0; j >= 0 && skip < 2 && COOK_LINKS.has(tokens[j]); skip++) j--;
         const part = (j >= 0 && COOK_PART_BEFORE.has(tokens[j])) || COOK_PART_AFTER.has(tokens[m.end + 1]);
@@ -332,16 +333,31 @@
           const g = stepGroup !== null && m.n.groups.has(stepGroup) ? stepGroup : lastGroup !== null && m.n.groups.has(lastGroup) ? lastGroup : null;
           if (g !== null) pick = pick.filter((i) => (rows[i].group || "") === g);
         }
-        const fresh = pick.filter((i) => !shown.has(i));
+        return { pick, part };
+      });
+      if (stepGroup !== null) lastGroup = stepGroup;
+      return mentions;
+    });
+    // A row used only in part anywhere ("il parmigiano rimasto" in a later step) shows q.b. with its total.
+    const partial = new Set();
+    for (const ms of perStep) for (const m of ms) if (m.part) m.pick.forEach((i) => partial.add(i));
+    const shownDose = (i) => {
+      const d = dose(rows[i]);
+      return partial.has(i) && d !== "q.b." ? "q.b. (tot " + d + ")" : d;
+    };
+    // Second pass: each row once, at its first mention.
+    const shown = new Set();
+    return perStep.map((ms) => {
+      const out = [];
+      for (const m of ms) {
+        const fresh = m.pick.filter((i) => !shown.has(i));
         if (!fresh.length) continue;
         fresh.forEach((i) => shown.add(i));
         const first = rows[fresh[0]];
-        const same = fresh.every((i) => rows[i].qty === first.qty && (rows[i].unit || "") === (first.unit || ""));
-        let d = same ? dose(first) : fresh.map((i) => dose(rows[i]) + (rows[i].group ? " " + lowerFirst(rows[i].group) : "")).join(" · ");
-        if (part && d !== "q.b.") d = "q.b. (tot " + d + ")";
+        const same = fresh.every((i) => rows[i].qty === first.qty && (rows[i].unit || "") === (first.unit || "") && partial.has(i) === partial.has(fresh[0]));
+        const d = same ? shownDose(fresh[0]) : fresh.map((i) => shownDose(i) + (rows[i].group ? " " + lowerFirst(rows[i].group) : "")).join(DOSE_SEP);
         out.push({ name: first.name, note: first.note || "", dose: d });
       }
-      if (stepGroup !== null) lastGroup = stepGroup;
       return out;
     });
   }
@@ -681,7 +697,7 @@
     COURSES, AISLES, MEALS, normalizeRecipe, parseIngredientLine,
     dateKey, parseKey, addDays, mondayOf, weekDays, weekLabel, dayLabel, MONTHS,
     buildGrocery, groceryLine, groceryText, dayKcal, ingredientKey, groupIngredients,
-    authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition, readyRecipe, stepIngredients, markTimes, freshCook, COOK_TTL,
+    authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition, readyRecipe, stepIngredients, DOSE_SEP, markTimes, freshCook, COOK_TTL,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MestoloLogic = api;

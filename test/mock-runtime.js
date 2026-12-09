@@ -165,6 +165,9 @@
     });
   }
 
+  // Extra recipes for a single check: {extra: {id: recipe}}.
+  if (opts.extra) for (const id of Object.keys(opts.extra)) R(id, opts.extra[id]);
+
   const assets = {
     upload: async (blob) => {
       const id = ("a" + Math.random().toString(36).slice(2) + "0".repeat(32)).slice(0, 32);

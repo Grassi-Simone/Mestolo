@@ -112,3 +112,28 @@ test("freshCook keeps a saved cooking session for 6 hours", () => {
   assert.equal(L.freshCook(null, now), false);
   assert.equal(L.freshCook({}, now), false);
 });
+
+test("fractions, leftovers and spoonfuls in front of a name count as part of it", () => {
+  const r = {
+    servings: 4,
+    ingredients: [ing(600, "ml", "latte"), ing(300, "ml", "panna"), ing(300, "g", "farina"), ing(100, "g", "zucchero"), ing(80, "g", "burro"), ing(1, "l", "brodo vegetale")],
+    steps: ["Scalda un terzo del latte.", "Monta due terzi della panna.", "Aggiungi la farina rimanente.", "Unisci il restante zucchero.", "Sciogli una noce di burro.", "Versa un mestolo di brodo vegetale."],
+  };
+  assert.deepEqual(L.stepIngredients(r, 4).map((s) => s.map((x) => x.dose)), [
+    ["q.b. (tot 600 ml)"], ["q.b. (tot 300 ml)"], ["q.b. (tot 300 g)"], ["q.b. (tot 100 g)"], ["q.b. (tot 80 g)"], ["q.b. (tot 1 l)"],
+  ]);
+});
+
+test("a later step that uses the rest turns the first mention into q.b.", () => {
+  const r = {
+    servings: 4,
+    ingredients: [ing(150, "g", "parmigiano"), ing(50, "g", "burro")],
+    steps: ["Spolvera la teglia con il parmigiano.", "Sciogli il burro in un pentolino.", "Copri con il parmigiano rimasto e il resto del burro."],
+  };
+  assert.deepEqual(L.stepIngredients(r, 4), [[row("parmigiano", "q.b. (tot 150 g)")], [row("burro", "q.b. (tot 50 g)")], []]);
+});
+
+test("an uncertain ingredient used only in part gives q.b. for every preparation", () => {
+  const r = { servings: 6, ingredients: torta, steps: ["Pesa un po' di zucchero."] };
+  assert.deepEqual(L.stepIngredients(r, 6), [[row("zucchero", "q.b. (tot 100 g) per l'impasto · q.b. (tot 30 g) per la copertura")]]);
+});

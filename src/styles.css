@@ -369,3 +369,9 @@ body[data-route=cucina] #appbar,body[data-route=cucina] #tabs{display:none}
 .cook-count{font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .cook-nag .nag-acts{display:flex;align-items:center;gap:6px;flex:none}
 .cook-nag .icon-btn{width:36px;height:36px;background:transparent}
+.cook-box .cook-ing{grid-template-columns:minmax(5.5em,auto) minmax(45%,1fr)}
+.cook-box .q{white-space:normal}
+.cook-box .cook-ing.multi{grid-template-columns:minmax(0,1fr);row-gap:2px}
+.cook-ing.multi small{grid-column:1}
+.cook-ing.multi .q{list-style:none;margin:0;padding:0}
+.cook-ing.multi .q li{padding:1px 0}
