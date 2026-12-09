@@ -46,6 +46,7 @@
     plan: [], grocery: { checked: {}, extras: [] },
     query: "", course: "", favOnly: false, servings: {}, group: "reparto",
     can: { write: true, photos: false },
+    cook: null,
   };
   let db = null, assets = null, user = null, backup = null;
   const rec = (id) => state.recipes.get(id);
@@ -153,6 +154,7 @@
     let m;
     if ((m = h.match(/^r-([a-z0-9]+)$/i))) return ["ricetta", m[1]];
     if ((m = h.match(/^modifica-([a-z0-9]+)$/i))) return ["modifica", m[1]];
+    if ((m = h.match(/^cucina-([a-z0-9]+)$/i))) return ["cucina", m[1]];
     if (h === "nuova") return ["modifica", ""];
     if ((m = h.match(/^autore-([a-z0-9-]+)$/i))) return ["autore", m[1].toLowerCase()];
     if (["ricette", "autori", "importa", "piano", "spesa", "impostazioni"].includes(h)) return [h, ""];
@@ -167,8 +169,9 @@
     closeSheet();
     state.route = r;
     state.param = p;
-    const tab = r === "ricetta" || r === "modifica" ? "ricette" : r === "autore" ? "autori" : r;
+    const tab = r === "ricetta" || r === "modifica" || r === "cucina" ? "ricette" : r === "autore" ? "autori" : r;
     document.body.dataset.sec = tab;
+    document.body.dataset.route = r;
     paintBars();
     for (const a of $$("#tabs a")) a.classList.toggle("on", a.dataset.tab === tab);
     mount();
@@ -195,6 +198,7 @@
     if ((r === "modifica" || r === "importa") && !state.can.write) return go(r === "modifica" && state.param ? "r-" + state.param : "ricette");
     if (r === "ricette") mountList();
     else if (r === "ricetta") renderDetail();
+    else if (r === "cucina") renderCook();
     else if (r === "modifica") mountEditor();
     else if (r === "importa") mountImport();
     else if (r === "impostazioni") mountSettings();
@@ -207,6 +211,7 @@
     const r = state.route;
     if (r === "ricette") renderGrid();
     else if (r === "ricetta") renderDetail();
+    else if (r === "cucina") renderCook();
     else if (r === "modifica" && !editor.mounted) mountEditor();
     else if (r === "piano") renderPlan();
     else if (r === "spesa") renderGrocery();
@@ -364,7 +369,12 @@
       '</div></div><div class="wrap d-body"><header><p class="course-tag">' + esc(r.course) + '</p><h1 class="r-title">' + esc(r.title) + "</h1>" +
       (r.author ? '<p class="by">di <a href="#autore-' + esc(L.authorKey(r.author)) + '">' + esc(r.author) + "</a></p>" : "") + '<ul class="facts">' +
       facts.join("") + "</ul></header>" +
-      (w ? '<div class="actions"><button class="btn primary" data-act="edit">' + icon("edit") + 'Modifica</button><button class="btn plan" data-act="add-plan">' + icon("cal") + "Aggiungi al piano</button></div>" : "") +
+      (w || r.steps.length
+        ? '<div class="actions">' +
+          (r.steps.length ? '<button class="btn primary cook" data-act="cook">' + icon("pot") + "Cucina</button>" : "") +
+          (w ? '<button class="btn" data-act="edit">' + icon("edit") + 'Modifica</button><button class="btn plan" data-act="add-plan">' + icon("cal") + "Aggiungi al piano</button>" : "") +
+          "</div>"
+        : "") +
       '<section class="sec"><div class="sec-h"><h2>Ingredienti</h2><div class="stepper" role="group" aria-label="Porzioni">' +
       '<button data-act="serv-minus" aria-label="Meno porzioni">' + icon("minus") + "</button><output>" + (serv === 1 ? "1 porzione" : serv + " porzioni") +
       '</output><button data-act="serv-plus" aria-label="Più porzioni">' + icon("plus") + "</button></div></div>" +
@@ -395,6 +405,103 @@
     const cur = state.servings[r.id] || r.servings;
     state.servings[r.id] = Math.min(50, Math.max(1, cur + delta));
     renderDetail();
+  }
+
+  // ---------- cooking mode ----------
+  // state.cook: the recipe being cooked, the screen (0 = the list to tick, 1..N = the steps), the servings
+  // and the ticked rows of the list (their index in the list by preparation).
+  function enterCook(id) {
+    if (state.cook && state.cook.id === id) return;
+    const r = rec(id);
+    state.cook = { id: id, step: 0, servings: state.servings[id] || r.servings, checked: [] };
+  }
+
+  function cookIngHTML(dose, name, note) {
+    return '<span class="q">' + esc(dose) + '</span><span class="n">' + esc(name) + "</span>" + (note ? "<small>" + esc(note) + "</small>" : "");
+  }
+
+  function renderCook() {
+    const r = rec(state.param);
+    if (!r) {
+      view.innerHTML = state.loaded ? missingHTML() : '<div class="wrap"><div class="skel skel-d"></div></div>';
+      return;
+    }
+    if (!state.cook || state.cook.id !== r.id) enterCook(r.id);
+    const c = state.cook;
+    const n = r.steps.length;
+    c.step = Math.min(Math.max(0, c.step), n);
+    let body, left = "", mid, right;
+    if (c.step === 0) {
+      let k = 0;
+      const list = L.groupIngredients(r.ingredients)
+        .map(
+          (g) =>
+            (g.name ? "<h3>" + esc(g.name) + "</h3>" : "") +
+            g.items
+              .map((i) => {
+                const at = k++;
+                const on = c.checked.includes(at);
+                return '<button type="button" class="cook-ing' + (on ? " on" : "") + '" data-act="cook-check" data-i="' + at + '" aria-pressed="' + on + '"><span class="tick">' + icon("check", "sm") + "</span>" +
+                  cookIngHTML(L.formatQty(L.scaleQty(i.qty, r.servings, c.servings), i.unit), i.name, i.note) + "</button>";
+              })
+              .join("")
+        )
+        .join("");
+      body =
+        '<div class="sec-h cook-serv"><h2>Porzioni</h2><div class="stepper" role="group" aria-label="Porzioni">' +
+        '<button data-act="cook-minus" aria-label="Meno porzioni">' + icon("minus") + "</button><output>" + (c.servings === 1 ? "1 porzione" : c.servings + " porzioni") +
+        '</output><button data-act="cook-plus" aria-label="Più porzioni">' + icon("plus") + "</button></div></div>" +
+        (list ? '<div class="cook-list">' + list + "</div>" : '<p class="hint">Nessun ingrediente.</p>') +
+        (r.notes ? '<section class="sec"><h2 class="sec-t">Note</h2><p class="notes">' + esc(r.notes) + "</p></section>" : "");
+      mid = "Ingredienti";
+      right = '<button type="button" class="btn primary" data-act="cook-start">Inizia' + icon("right") + "</button>";
+    } else {
+      const ings = L.stepIngredients(r, c.servings)[c.step - 1] || [];
+      body =
+        (ings.length ? '<div class="cook-box">' + ings.map((x) => '<div class="cook-ing">' + cookIngHTML(x.dose, x.name, x.note) + "</div>").join("") + "</div>" : "") +
+        '<p class="cook-text">' + L.markTimes(r.steps[c.step - 1]).map((p) => (p.mark ? "<mark>" + esc(p.text) + "</mark>" : esc(p.text))).join("") + "</p>";
+      left = '<button type="button" class="btn" data-act="cook-prev">' + icon("left") + "Indietro</button>";
+      mid = c.step + " di " + n;
+      right =
+        c.step < n
+          ? '<button type="button" class="btn primary" data-act="cook-next">Avanti' + icon("right") + "</button>"
+          : '<button type="button" class="btn primary" data-act="cook-next">' + icon("check") + "Fine</button>";
+    }
+    view.innerHTML =
+      '<article class="cook"><header class="band cook-head"><div class="wrap"><h1>' + esc(r.title) + "</h1>" +
+      '<button type="button" class="icon-btn" data-act="cook-close" aria-label="Chiudi la modalità cucina">' + icon("x") + "</button></div></header>" +
+      '<div class="wrap cook-body">' + body + "</div>" +
+      '<nav class="cook-bar" aria-label="Passaggi"><div class="cook-l">' + left + '</div><div class="cook-count">' + mid + '</div><div class="cook-r">' + right + "</div></nav></article>";
+  }
+
+  function cookGo(step) {
+    if (!state.cook) return;
+    state.cook.step = step;
+    renderCook();
+    window.scrollTo(0, 0);
+  }
+  function cookNext() {
+    const r = rec(state.param);
+    if (!r || !state.cook) return;
+    if (state.cook.step < r.steps.length) return cookGo(state.cook.step + 1);
+    state.cook = null;
+    go("r-" + r.id);
+  }
+  function cookServings(delta) {
+    const c = state.cook;
+    if (!c) return;
+    c.servings = Math.min(50, Math.max(1, c.servings + delta));
+    state.servings[c.id] = c.servings;
+    renderCook();
+  }
+  function cookCheck(b) {
+    const c = state.cook;
+    if (!c) return;
+    const at = Number(b.dataset.i);
+    const i = c.checked.indexOf(at);
+    if (i >= 0) c.checked.splice(i, 1);
+    else c.checked.push(at);
+    renderCook();
   }
 
   async function toggleFav() {
@@ -1236,6 +1343,14 @@
     },
     fav: () => toggleFav(),
     edit: () => go("modifica-" + state.param),
+    cook: () => go("cucina-" + state.param),
+    "cook-start": () => cookGo(1),
+    "cook-prev": () => state.cook && cookGo(state.cook.step - 1),
+    "cook-next": () => cookNext(),
+    "cook-close": () => go("r-" + state.param),
+    "cook-check": (b) => cookCheck(b),
+    "cook-minus": () => cookServings(-1),
+    "cook-plus": () => cookServings(1),
     "serv-minus": () => setServings(-1),
     "serv-plus": () => setServings(1),
     "ing-add": (b) => {

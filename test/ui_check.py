@@ -619,6 +619,88 @@ def task_colori(browser):
 TASKS["colori"] = task_colori
 
 
+def task_cucina(browser):
+    page = open_page(browser, hash_="#r-rtorta3")
+    expect(page.locator("h1.r-title")).to_have_text("Torta di mele della nonna", timeout=5000)
+    page.click("[data-act='cook']")
+    expect(page).to_have_url(re.compile(r"#cucina-rtorta3$"))
+    expect(page.locator("#tabs")).to_be_hidden()
+    expect(page.locator("#appbar")).to_be_hidden()
+    expect(page.locator(".cook-head")).to_contain_text("Torta di mele della nonna")
+    # start screen: servings, the whole list by preparation, ticks
+    expect(page.locator(".cook-serv output")).to_have_text("8 porzioni")
+    rows = page.locator(".cook-list .cook-ing")
+    expect(rows).to_have_count(5)
+    expect(page.locator(".cook-list h3")).to_have_text(["Per l'impasto", "Per la copertura"])
+    farina = rows.filter(has_text="farina 00")
+    expect(farina).to_contain_text("250 g")
+    farina.click()
+    expect(farina).to_have_class(re.compile(r"\bon\b"))
+    expect(page.locator(".cook-count")).to_have_text("Ingredienti")
+    for _ in range(4):
+        page.click("[data-act='cook-minus']")
+    expect(page.locator(".cook-serv output")).to_have_text("4 porzioni")
+    expect(farina).to_contain_text("125 g")
+    shot(page, "cucina-inizio")
+    page.click("[data-act='cook-start']")
+    # step 1: what the step uses, in text order, for 4 servings
+    expect(page.locator(".cook-count")).to_have_text("1 di 3")
+    box = page.locator(".cook-box .cook-ing")
+    expect(box.locator(".n")).to_have_text(["uova", "zucchero"])
+    expect(box.filter(has_text="zucchero")).to_contain_text("75 g")
+    # the step number sits between Indietro and Avanti
+    prev, count, nxt = (page.locator(s).bounding_box() for s in ("[data-act='cook-prev']", ".cook-count", "[data-act='cook-next']"))
+    assert prev["x"] + prev["width"] <= count["x"] and count["x"] + count["width"] <= nxt["x"], (prev, count, nxt)
+    shot(page, "cucina-passaggio")
+    page.click("[data-act='cook-next']")
+    expect(page.locator(".cook-count")).to_have_text("2 di 3")
+    expect(box.locator(".n")).to_have_text(["farina 00", "mele"])
+    expect(box.filter(has_text="mele")).to_contain_text("a fette")
+    page.click("[data-act='cook-next']")
+    # last step: no ingredients, time and temperature marked, Avanti becomes Fine
+    expect(page.locator(".cook-count")).to_have_text("3 di 3")
+    expect(page.locator(".cook-box")).to_have_count(0)
+    expect(page.locator(".cook-text mark")).to_have_text(["180 °C", "45 minuti"])
+    expect(page.locator("[data-act='cook-next']")).to_have_text("Fine")
+    page.click("[data-act='cook-prev']")
+    expect(page.locator(".cook-count")).to_have_text("2 di 3")
+    page.click("[data-act='cook-next']")
+    page.click("[data-act='cook-next']")
+    # Fine: back to the recipe, with the servings chosen while cooking
+    expect(page).to_have_url(re.compile(r"#r-rtorta3$"))
+    expect(page.locator("#tabs")).to_be_visible()
+    expect(page.locator(".stepper output").first).to_have_text("4 porzioni")
+    page.click("[data-act='cook']")
+    expect(page.locator(".cook-count")).to_have_text("Ingredienti")
+    page.click("[data-act='cook-close']")
+    expect(page).to_have_url(re.compile(r"#r-rtorta3$"))
+    # the status bar keeps the colour of the recipes
+    tc = lambda: page.locator('meta[name="theme-color"]').first.get_attribute("content")
+    page.goto(URL + "#ricette")
+    ricette = tc()
+    page.goto(URL + "#cucina-rtorta3")
+    expect(page.locator(".cook-head")).to_be_visible()
+    assert tc() == ricette, (tc(), ricette)
+    page.context.close()
+    # read-only: cooking still works
+    ro = open_page(browser, opts={"readOnly": True}, hash_="#r-rtorta3")
+    expect(ro.locator("[data-act='cook']")).to_be_visible(timeout=5000)
+    expect(ro.locator("[data-act='edit']")).to_have_count(0)
+    ro.context.close()
+    # a recipe that does not exist, and one without steps
+    gone = open_page(browser, hash_="#cucina-rnope")
+    expect(gone.locator("h1")).to_have_text("Ricetta non trovata", timeout=5000)
+    gone.goto(URL + "#nuova")
+    gone.fill("#ed-title", "Insalata veloce")
+    gone.click("[data-act='save']")
+    expect(gone.locator("h1.r-title")).to_have_text("Insalata veloce")
+    expect(gone.locator("[data-act='cook']")).to_have_count(0)
+    gone.context.close()
+
+
+TASKS["cucina"] = task_cucina
+
+
 def main():
     wanted = sys.argv[1:] or list(TASKS)
     with sync_playwright() as p:
