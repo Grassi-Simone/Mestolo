@@ -23,19 +23,19 @@ test("stepIngredients shows each ingredient in the first step that names it, wit
   assert.equal(L.stepIngredients(pasta, 4)[0][0].dose, "300 g");
 });
 
-test("a step that uses only part of an ingredient shows q.b. with the total", () => {
+test("a step that uses only part of an ingredient reports the words of the text with the total", () => {
   const lasagna = {
     servings: 4,
     ingredients: [ing(150, "g", "parmigiano reggiano", "grattugiato"), ing(50, "g", "burro"), ing(2, "cucchiaio", "olio extravergine")],
     steps: ["Copri con la besciamella e un po' di parmigiano reggiano.", "A metà cottura aggiungi il burro.", "Completa con un filo d'olio extravergine."],
   };
   const out = L.stepIngredients(lasagna, 4);
-  assert.equal(out[0][0].dose, "q.b. (tot 150 g)");
+  assert.equal(out[0][0].dose, "un po' (tot 150 g)");
   assert.equal(out[1][0].dose, "50 g");
-  assert.equal(out[2][0].dose, "q.b. (tot 2 cucchiai)");
-  assert.equal(L.stepIngredients(lasagna, 8)[0][0].dose, "q.b. (tot 300 g)");
+  assert.equal(out[2][0].dose, "un filo (tot 2 cucchiai)");
+  assert.equal(L.stepIngredients(lasagna, 8)[0][0].dose, "un po' (tot 300 g)");
   const resto = { servings: 4, ingredients: [ing(150, "g", "parmigiano reggiano")], steps: ["Spolvera con il parmigiano reggiano rimasto."] };
-  assert.deepEqual(L.stepIngredients(resto, 4), [[row("parmigiano reggiano", "q.b. (tot 150 g)")]]);
+  assert.deepEqual(L.stepIngredients(resto, 4), [[row("parmigiano reggiano", "il resto (tot 150 g)")]]);
 });
 
 test("an ingredient in two preparations takes the preparation of its step, or of the last step that had one", () => {
@@ -62,7 +62,7 @@ test("names are found in the singular or plural, after an apostrophe and by thei
   assert.deepEqual(L.stepIngredients(forme, 2), [
     [row("uova", "2")],
     [row("cipolla", "1"), row("coste di sedano", "2")],
-    [row("latte intero", "250 ml"), row("olio extravergine", "q.b. (tot 2 cucchiai)")],
+    [row("latte intero", "250 ml"), row("olio extravergine", "un goccio (tot 2 cucchiai)")],
   ]);
 });
 
@@ -113,27 +113,32 @@ test("freshCook keeps a saved cooking session for 6 hours", () => {
   assert.equal(L.freshCook({}, now), false);
 });
 
-test("fractions, leftovers and spoonfuls in front of a name count as part of it", () => {
+test("fractions, leftovers and spoonfuls are reported as the step writes them", () => {
   const r = {
     servings: 4,
     ingredients: [ing(600, "ml", "latte"), ing(300, "ml", "panna"), ing(300, "g", "farina"), ing(100, "g", "zucchero"), ing(80, "g", "burro"), ing(1, "l", "brodo vegetale")],
     steps: ["Scalda un terzo del latte.", "Monta due terzi della panna.", "Aggiungi la farina rimanente.", "Unisci il restante zucchero.", "Sciogli una noce di burro.", "Versa un mestolo di brodo vegetale."],
   };
   assert.deepEqual(L.stepIngredients(r, 4).map((s) => s.map((x) => x.dose)), [
-    ["q.b. (tot 600 ml)"], ["q.b. (tot 300 ml)"], ["q.b. (tot 300 g)"], ["q.b. (tot 100 g)"], ["q.b. (tot 80 g)"], ["q.b. (tot 1 l)"],
+    ["un terzo (tot 600 ml)"], ["due terzi (tot 300 ml)"], ["il resto (tot 300 g)"], ["il resto (tot 100 g)"], ["una noce (tot 80 g)"], ["un mestolo (tot 1 l)"],
   ]);
 });
 
-test("a later step that uses the rest turns the first mention into q.b.", () => {
+test("a later step that uses the rest makes the first mention a part", () => {
   const r = {
     servings: 4,
     ingredients: [ing(150, "g", "parmigiano"), ing(50, "g", "burro")],
     steps: ["Spolvera la teglia con il parmigiano.", "Sciogli il burro in un pentolino.", "Copri con il parmigiano rimasto e il resto del burro."],
   };
-  assert.deepEqual(L.stepIngredients(r, 4), [[row("parmigiano", "q.b. (tot 150 g)")], [row("burro", "q.b. (tot 50 g)")], []]);
+  assert.deepEqual(L.stepIngredients(r, 4), [[row("parmigiano", "una parte (tot 150 g)")], [row("burro", "una parte (tot 50 g)")], []]);
 });
 
-test("an uncertain ingredient used only in part gives q.b. for every preparation", () => {
+test("an uncertain ingredient used only in part reports the words for every preparation", () => {
   const r = { servings: 6, ingredients: torta, steps: ["Pesa un po' di zucchero."] };
-  assert.deepEqual(L.stepIngredients(r, 6), [[row("zucchero", "q.b. (tot 100 g) per l'impasto · q.b. (tot 30 g) per la copertura")]]);
+  assert.deepEqual(L.stepIngredients(r, 6), [[row("zucchero", "un po' (tot 100 g) per l'impasto · un po' (tot 30 g) per la copertura")]]);
+});
+
+test("a part of an ingredient without a quantity shows only the words, in lower case", () => {
+  const r = { servings: 2, ingredients: [ing(null, "", "sale"), ing(50, "g", "burro")], steps: ["Aggiungi un pizzico di sale.", "Metà del burro va nella padella."] };
+  assert.deepEqual(L.stepIngredients(r, 2), [[row("sale", "un pizzico")], [row("burro", "metà (tot 50 g)")]]);
 });

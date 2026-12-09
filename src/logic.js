@@ -265,7 +265,26 @@
   const COOK_LINKS = new Set("di del dello della dei degli delle d dell l il lo la i gli le".split(" "));
   const COOK_PART_BEFORE = new Set("po poco poca pochi poche filo velo parte meta resto goccio pizzico spolverata terzo terzi quarto quarti mezzo mezza restante restanti rimanente rimanenti noce mestolo mestoli manciata cucchiaio cucchiai cucchiaino cucchiaini qualche".split(" "));
   const COOK_PART_AFTER = new Set("rimasto rimasta rimasti rimaste restante restanti rimanente rimanenti".split(" "));
-  const cookWords = (s) => normText(s).replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+  // The words of a text, each as written and in the form used to compare ("Metà" → "meta").
+  function cookTokens(s) {
+    const out = [];
+    for (const m of String(s == null ? "" : s).matchAll(/[\p{L}\p{N}]+/gu)) {
+      const norm = normText(m[0]).replace(/[^a-z0-9]+/g, "");
+      if (norm) out.push({ raw: m[0], norm });
+    }
+    return out;
+  }
+  const cookWords = (s) => cookTokens(s).map((t) => t.norm);
+  // A part named in front of an ingredient, as the step writes it: "un terzo", "due terzi", "un po'",
+  // "una noce", "metà". Leftovers ("la farina rimanente", "il restante zucchero") all read "il resto".
+  const COOK_LEFTOVER = new Set("resto restante restanti rimanente rimanenti rimasto rimasta rimasti rimaste".split(" "));
+  const COOK_COUNT = new Set("un una uno due tre quattro cinque sei sette otto nove dieci".split(" "));
+  function partPhrase(toks, j) {
+    if (COOK_LEFTOVER.has(toks[j].norm)) return "il resto";
+    const from = j > 0 && (COOK_COUNT.has(toks[j - 1].norm) || /^\d+$/.test(toks[j - 1].norm)) ? j - 1 : j;
+    const words = toks.slice(from, j + 1).map((t) => t.raw).join(" ") + (toks[j].norm === "po" ? "'" : "");
+    return words.charAt(0).toLowerCase() + words.slice(1);
+  }
   const cookStem = (w) => (w.length > 3 && /[aeio]$/.test(w) ? w.slice(0, -1) : w);
   const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
   // Joins the doses of an ingredient whose preparation stays uncertain; the screen shows one per line.
@@ -307,7 +326,8 @@
     // First pass: what each step names, the rows each mention points to, and whether it uses only a part.
     let lastGroup = null;
     const perStep = steps.map((text) => {
-      const tokens = cookWords(text);
+      const toks = cookTokens(text);
+      const tokens = toks.map((t) => t.norm);
       const stems = tokens.map(cookStem);
       const found = [];
       for (const n of names.values()) {
@@ -327,7 +347,9 @@
       const mentions = taken.map((m) => {
         let j = m.start - 1;
         for (let skip = 0; j >= 0 && skip < 2 && COOK_LINKS.has(tokens[j]); skip++) j--;
-        const part = (j >= 0 && COOK_PART_BEFORE.has(tokens[j])) || COOK_PART_AFTER.has(tokens[m.end + 1]);
+        let part = null;
+        if (j >= 0 && COOK_PART_BEFORE.has(tokens[j])) part = partPhrase(toks, j);
+        else if (COOK_PART_AFTER.has(tokens[m.end + 1])) part = "il resto";
         let pick = m.n.rows;
         if (m.n.groups.size > 1) {
           const g = stepGroup !== null && m.n.groups.has(stepGroup) ? stepGroup : lastGroup !== null && m.n.groups.has(lastGroup) ? lastGroup : null;
@@ -338,12 +360,17 @@
       if (stepGroup !== null) lastGroup = stepGroup;
       return mentions;
     });
-    // A row used only in part anywhere ("il parmigiano rimasto" in a later step) shows q.b. with its total.
-    const partial = new Set();
-    for (const ms of perStep) for (const m of ms) if (m.part) m.pick.forEach((i) => partial.add(i));
-    const shownDose = (i) => {
+    // A row used only in part shows the words of the step with its total ("un terzo (tot 600 ml)"). When only
+    // a later step tells ("il parmigiano rimasto"), its first mention shows "una parte (tot 150 g)".
+    const inPart = new Set();
+    for (const ms of perStep) for (const m of ms) if (m.part) m.pick.forEach((i) => inPart.add(i));
+    const label = (i, part) => part || (inPart.has(i) ? "una parte" : "");
+    const shownDose = (i, part) => {
       const d = dose(rows[i]);
-      return partial.has(i) && d !== "q.b." ? "q.b. (tot " + d + ")" : d;
+      const words = label(i, part);
+      if (!words) return d;
+      if (d === "q.b.") return part || d;
+      return words + " (tot " + d + ")";
     };
     // Second pass: each row once, at its first mention.
     const shown = new Set();
@@ -354,8 +381,8 @@
         if (!fresh.length) continue;
         fresh.forEach((i) => shown.add(i));
         const first = rows[fresh[0]];
-        const same = fresh.every((i) => rows[i].qty === first.qty && (rows[i].unit || "") === (first.unit || "") && partial.has(i) === partial.has(fresh[0]));
-        const d = same ? shownDose(fresh[0]) : fresh.map((i) => shownDose(i) + (rows[i].group ? " " + lowerFirst(rows[i].group) : "")).join(DOSE_SEP);
+        const same = fresh.every((i) => rows[i].qty === first.qty && (rows[i].unit || "") === (first.unit || "") && label(i, m.part) === label(fresh[0], m.part));
+        const d = same ? shownDose(fresh[0], m.part) : fresh.map((i) => shownDose(i, m.part) + (rows[i].group ? " " + lowerFirst(rows[i].group) : "")).join(DOSE_SEP);
         out.push({ name: first.name, note: first.note || "", dose: d });
       }
       return out;
