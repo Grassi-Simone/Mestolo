@@ -866,6 +866,84 @@ TASKS["cucina-dosi"] = task_cucina_dosi
 TASKS["cucina-fine"] = task_cucina_fine
 TASKS["cucina-porzioni"] = task_cucina_porzioni
 
+VOTI = {
+    "rvoto": {"title": "Zuppa di farro", "course": "Primo", "servings": 2, "rating": 3,
+              "ingredients": [{"qty": 200, "unit": "g", "name": "farro", "note": "", "aisle": "Pasta, riso e cereali", "group": ""}],
+              "steps": ["Cuoci il farro."]},
+    "rstrana": {"title": "Insalata di finocchi", "course": "Contorno", "servings": 2, "rating": 7,
+                "ingredients": [{"qty": 1, "unit": "", "name": "finocchio", "note": "", "aisle": "Frutta e verdura", "group": ""}],
+                "steps": ["Affetta il finocchio."]},
+}
+
+
+def task_voto(browser):
+    page = open_page(browser, hash_="#r-rtorta3", opts={"extra": VOTI})
+    stars = page.locator(".d-body .stars")
+    expect(stars).to_have_attribute("data-v", "0", timeout=5000)
+    expect(stars.locator("button.star")).to_have_count(5)
+    stars.locator("button.star").nth(3).click()
+    expect(stars).to_have_attribute("data-v", "4")
+    expect(stars.locator(".star.on")).to_have_count(4)
+    shot(page, "voto-ricetta")
+    # the card shows the rating on the photo, the other cards nothing
+    page.goto(URL + "#ricette")
+    card = page.locator(".card", has_text="Torta di mele della nonna")
+    expect(card.locator(".rate-dot")).to_have_text("4")
+    expect(page.locator(".card", has_text="Spaghetti alla carbonara").locator(".rate-dot")).to_have_count(0)
+    expect(page.locator(".card", has_text="Insalata di finocchi").locator(".rate-dot")).to_have_count(0)
+    shot(page, "voto-schede")
+    # the same star again takes the rating away
+    page.goto(URL + "#r-rtorta3")
+    stars.locator("button.star").nth(3).click()
+    expect(stars).to_have_attribute("data-v", "0")
+    # Modifica keeps the rating
+    stars.locator("button.star").nth(1).click()
+    page.click("[data-act='edit']")
+    page.click("[data-act='save']")
+    expect(page.locator("h1.r-title")).to_have_text("Torta di mele della nonna")
+    expect(stars).to_have_attribute("data-v", "2")
+    # cooking: «Com'è venuta?» on the last step only
+    page.goto(URL + "#cucina-rtorta3")
+    page.click("[data-act='cook-start']")
+    expect(page.locator(".cook-rate")).to_have_count(0)
+    page.click("[data-act='cook-next']")
+    page.click("[data-act='cook-next']")
+    rate = page.locator(".cook-rate")
+    expect(rate).to_contain_text("Com'è venuta?")
+    rate.locator("button.star").nth(4).click()
+    expect(rate.locator(".stars")).to_have_attribute("data-v", "5")
+    shot(page, "voto-cucina")
+    page.click("[data-act='cook-next']")
+    expect(page).to_have_url(re.compile(r"#r-rtorta3$"))
+    expect(stars).to_have_attribute("data-v", "5")
+    # a rating that makes no sense counts as none
+    page.goto(URL + "#r-rstrana")
+    expect(stars).to_have_attribute("data-v", "0")
+    # a recipe pasted from Claude starts without a rating
+    page.goto(URL + "#importa")
+    page.fill("#imp-text", '{"mestolo": 1, "title": "Riso in bianco", "rating": 5, "ingredients": [{"qty": 80, "unit": "g", "name": "riso"}], "steps": ["Lessa il riso."]}')
+    page.click("[data-act='imp-save']")
+    expect(page.locator("h1.r-title")).to_have_text("Riso in bianco")
+    expect(stars).to_have_attribute("data-v", "0")
+    page.context.close()
+    # read-only: the rating shows but cannot be changed; no rating, no stars; no question in cooking
+    ro = open_page(browser, hash_="#r-rvoto", opts={"readOnly": True, "extra": VOTI})
+    rs = ro.locator(".d-body .stars")
+    expect(rs).to_have_attribute("data-v", "3", timeout=5000)
+    expect(rs).to_have_attribute("aria-label", "Voto: 3 su 5")
+    expect(rs.locator("button")).to_have_count(0)
+    ro.goto(URL + "#r-rtorta3")
+    expect(ro.locator("h1.r-title")).to_have_text("Torta di mele della nonna")
+    expect(ro.locator(".d-body .stars")).to_have_count(0)
+    ro.goto(URL + "#cucina-rvoto")
+    ro.click("[data-act='cook-start']")
+    expect(ro.locator(".cook-count")).to_have_text("1 di 1")
+    expect(ro.locator(".cook-rate")).to_have_count(0)
+    ro.context.close()
+
+
+TASKS["voto"] = task_voto
+
 
 def main():
     wanted = sys.argv[1:] or list(TASKS)

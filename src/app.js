@@ -60,6 +60,7 @@
     r.servings = r.servings > 0 ? r.servings : 2;
     if (!L.COURSES.includes(r.course)) r.course = "Altro";
     if (r.nutrition && typeof r.nutrition !== "object") r.nutrition = null;
+    r.rating = L.normRating(r.rating);
     return r;
   }
 
@@ -321,7 +322,8 @@
     return (
       '<a class="card" href="#r-' + esc(r.id) + '">' + picHTML(r) +
       '<div class="card-b"><h3>' + esc(r.title) + "</h3>" + statsHTML(r) +
-      "</div>" + (r.favorite ? '<span class="fav-dot" aria-label="Preferita">' + icon("heart", "sm fill") + "</span>" : "") + "</a>"
+      "</div>" + (r.favorite ? '<span class="fav-dot" aria-label="Preferita">' + icon("heart", "sm fill") + "</span>" : "") +
+      (r.rating ? '<span class="rate-dot" aria-label="Voto: ' + r.rating + ' su 5">' + icon("star", "sm fill") + r.rating + "</span>" : "") + "</a>"
     );
   }
 
@@ -371,7 +373,8 @@
       '<div class="hero-bar"><button class="icon-btn" data-act="back" aria-label="Torna alle ricette">' + icon("back") + "</button>" +
       (w ? '<button class="icon-btn' + (r.favorite ? " fav-on" : "") + '" data-act="fav" aria-pressed="' + (r.favorite ? "true" : "false") + '" aria-label="Preferita">' + icon("heart", r.favorite ? "fill" : "") + "</button>" : "") +
       '</div></div><div class="wrap d-body"><header><p class="course-tag">' + esc(r.course) + '</p><h1 class="r-title">' + esc(r.title) + "</h1>" +
-      (r.author ? '<p class="by">di <a href="#autore-' + esc(L.authorKey(r.author)) + '">' + esc(r.author) + "</a></p>" : "") + '<ul class="facts">' +
+      (r.author ? '<p class="by">di <a href="#autore-' + esc(L.authorKey(r.author)) + '">' + esc(r.author) + "</a></p>" : "") +
+      (w ? starsHTML(r, true) : r.rating ? starsHTML(r, false) : "") + '<ul class="facts">' +
       facts.join("") + "</ul></header>" +
       (w || r.steps.length
         ? '<div class="actions">' +
@@ -564,7 +567,8 @@
       const ings = L.stepIngredients(r, c.servings)[c.step - 1] || [];
       body =
         (ings.length ? '<div class="cook-box">' + ings.map(cookBoxRowHTML).join("") + "</div>" : "") +
-        '<p class="cook-text">' + L.markTimes(r.steps[c.step - 1]).map((p) => (p.mark ? "<mark>" + esc(p.text) + "</mark>" : esc(p.text))).join("") + "</p>";
+        '<p class="cook-text">' + L.markTimes(r.steps[c.step - 1]).map((p) => (p.mark ? "<mark>" + esc(p.text) + "</mark>" : esc(p.text))).join("") + "</p>" +
+        (c.step === n && state.can.write ? '<section class="cook-rate"><h2>Com\'è venuta?</h2>' + starsHTML(r, true) + "</section>" : "");
       left = '<button type="button" class="btn" data-act="cook-prev">' + icon("left") + "Indietro</button>";
       mid = c.step + " di " + n;
       right =
@@ -619,6 +623,34 @@
     else c.checked.push(at);
     saveCook();
     renderCook();
+  }
+
+  // Five stars: buttons where the rating can change, a picture of it in read-only mode.
+  function starsHTML(r, editable) {
+    const v = L.normRating(r.rating);
+    const one = (i) =>
+      editable
+        ? '<button type="button" class="star' + (i <= v ? " on" : "") + '" data-act="rate" data-v="' + i + '" aria-pressed="' + (i === v) + '" aria-label="' + i + (i === 1 ? " stella" : " stelle") + '">' + icon("star", i <= v ? "fill" : "") + "</button>"
+        : '<span class="star' + (i <= v ? " on" : "") + '">' + icon("star", i <= v ? "fill" : "") + "</span>";
+    return (
+      '<div class="stars" data-v="' + v + '" ' + (editable ? 'role="group" aria-label="Voto"' : 'role="img" aria-label="Voto: ' + v + ' su 5"') + ">" +
+      [1, 2, 3, 4, 5].map(one).join("") + "</div>"
+    );
+  }
+
+  // The same star again takes the rating away. Like the favourite, it never changes the date added.
+  async function setRating(v) {
+    const r = rec(state.param);
+    if (!r || !state.can.write) return;
+    const next = Object.assign({}, r, { rating: L.normRating(r.rating) === v ? 0 : L.normRating(v) });
+    delete next.id;
+    state.recipes.set(r.id, Object.assign({}, next, { id: r.id }));
+    update();
+    const ok = await writeDoc("ricette/" + r.id, next);
+    if (!ok) {
+      state.recipes.set(r.id, r);
+      update();
+    }
   }
 
   async function toggleFav() {
@@ -798,7 +830,7 @@
     const now = Date.now();
     const r = L.normalizeRecipe(
       Object.assign(raw, {
-        photoId: editor.photoId, favorite: !!(old && old.favorite), source: old ? old.source : "manuale",
+        photoId: editor.photoId, favorite: !!(old && old.favorite), rating: old ? old.rating : 0, source: old ? old.source : "manuale",
         sourceText: old ? old.sourceText : "", createdAt: old ? old.createdAt : now,
       }),
       now
@@ -1049,7 +1081,7 @@
     if (out.error) return impErr(String(out.error).slice(0, 300));
     impErr("");
     const now = Date.now();
-    const r = L.normalizeRecipe(Object.assign({}, out, { source: "claude", sourceText: "", favorite: false, photoId: null, createdAt: now }), now);
+    const r = L.normalizeRecipe(Object.assign({}, out, { source: "claude", sourceText: "", favorite: false, rating: 0, photoId: null, createdAt: now }), now);
     const rawIngs = [].concat(Array.isArray(out.ingredients) ? out.ingredients : [], Array.isArray(out.ingredientGroups) ? out.ingredientGroups : []);
     const calc = L.computeNutrition(r.ingredients, rawIngs, r.servings);
     if (calc) r.nutrition = calc;
@@ -1470,6 +1502,7 @@
     "cook-close": () => cookLeave(state.param),
     "cook-check": (b) => cookCheck(b),
     "cook-minus": () => cookServings(-1),
+    rate: (b) => setRating(Number(b.dataset.v)),
     "cook-resume": () => {
       const s = state.cookNag;
       state.cookNag = null;
