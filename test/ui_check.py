@@ -945,6 +945,47 @@ def task_voto(browser):
 TASKS["voto"] = task_voto
 
 
+def task_ordine(browser):
+    page = open_page(browser, hash_="#ricette", opts={"extra": VOTI})
+    titles = lambda: page.locator(".card h3").all_inner_texts()
+    sort = page.locator("#sort")
+    expect(sort).to_contain_text("Ordina:", timeout=5000)
+    expect(sort.locator(".chip.on")).to_have_text("Recenti")
+    sort.locator(".chip", has_text="Voto").click()
+    expect(page.locator(".card h3").first).to_have_text("Zuppa di farro")
+    # the unrated follow by recenti; the impossible rating 7 counts as none
+    assert titles()[:3] == ["Zuppa di farro", "Insalata di finocchi", "Spaghetti alla carbonara"], titles()
+    shot(page, "ordine-voto")
+    # the order holds inside a course
+    page.locator("#chips .chip", has_text="Primo").click()
+    expect(page.locator(".card h3")).to_have_text(["Zuppa di farro", "Spaghetti alla carbonara", "Pasta e ceci"])
+    sort.locator(".chip", has_text="Nome").click()
+    expect(page.locator(".card h3")).to_have_text(["Pasta e ceci", "Spaghetti alla carbonara", "Zuppa di farro"])
+    # a rating changed while sorted by voto shows on the way back
+    sort.locator(".chip", has_text="Voto").click()
+    page.goto(URL + "#r-rceci2")
+    page.locator(".d-body .stars button.star").nth(4).click()
+    page.goto(URL + "#ricette")
+    expect(page.locator(".card h3").first).to_have_text("Pasta e ceci")
+    # the choice stays after closing the app
+    sort.locator(".chip", has_text="Nome").click()
+    page.reload()
+    expect(page.locator("#sort .chip.on")).to_have_text("Nome", timeout=5000)
+    expect(page.locator(".card h3").first).to_have_text("Insalata di finocchi")
+    # an author's folder follows the same order
+    page.goto(URL + "#autori")
+    page.locator("a", has_text="Simone Francioni").first.click()
+    expect(page.locator(".card h3")).to_have_text(["Pasta e ceci", "Spaghetti alla carbonara"])
+    page.context.close()
+    # a broken saved choice means Recenti
+    odd = open_page(browser, hash_="#ricette", init="localStorage.setItem('mestolo-ordine', 'boh');")
+    expect(odd.locator("#sort .chip.on")).to_have_text("Recenti", timeout=5000)
+    odd.context.close()
+
+
+TASKS["ordine"] = task_ordine
+
+
 def main():
     wanted = sys.argv[1:] or list(TASKS)
     with sync_playwright() as p:

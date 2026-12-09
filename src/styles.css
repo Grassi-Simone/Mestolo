@@ -388,3 +388,7 @@ body[data-route=cucina] #appbar,body[data-route=cucina] #tabs{display:none}
 .cook-rate{display:grid;justify-items:center;gap:4px;padding:16px 0 4px;border-top:1px solid var(--line)}
 .cook-rate h2{margin:0;font-size:18px}
 .d-body .stars{margin-left:-8px}
+.sort-row{display:flex;align-items:center;gap:8px;padding:0 0 10px;overflow-x:auto;scrollbar-width:none}
+.sort-row::-webkit-scrollbar{display:none}
+.sort-row span{flex:none;font-weight:600;font-size:15px;color:var(--muted)}
+.sort-row .chip{min-height:34px;padding:4px 12px;font-size:14px}

@@ -47,10 +47,19 @@
     query: "", course: "", favOnly: false, servings: {}, group: "reparto",
     can: { write: true, photos: false },
     cook: null, cookNag: null, cookFrom: null,
+    order: "recenti",
   };
+  // The chosen order of the recipe book stays on the phone, outside the backup.
+  const ORDER_KEY = "mestolo-ordine";
+  try {
+    const o = localStorage.getItem(ORDER_KEY);
+    if (L.SORTS.includes(o)) state.order = o;
+  } catch (e) {
+    /* storage blocked: Recenti */
+  }
   let db = null, assets = null, user = null, backup = null;
   const rec = (id) => state.recipes.get(id);
-  const sortedRecipes = () => Array.from(state.recipes.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const sortedRecipes = () => L.sortRecipes(Array.from(state.recipes.values()), state.order);
 
   function sane(id, x) {
     const r = Object.assign({}, x, { id: id });
@@ -248,7 +257,7 @@
       '<label class="search">' + icon("search") +
       '<input id="search" type="search" aria-label="Cerca ricette" placeholder="Cerca ricette, ingredienti, autori" autocomplete="off" enterkeyhint="search" value="' + esc(state.query) + '"></label>' +
       (state.can.write ? "" : '<p class="ro-note">Sola lettura: puoi consultare le ricette ma non modificarle.</p>') +
-      '</div></header><div class="wrap"><div id="cook-nag"></div><div id="backup-nag"></div><div class="chips" id="chips"></div><section class="grid" id="grid"></section></div>';
+      '</div></header><div class="wrap"><div id="cook-nag"></div><div id="backup-nag"></div><div class="chips" id="chips"></div><div class="sort-row" id="sort" role="group" aria-label="Ordina"></div><section class="grid" id="grid"></section></div>';
     $("#search").addEventListener("input", (e) => {
       state.query = e.target.value;
       renderGrid();
@@ -269,6 +278,11 @@
     const counts = L.countCourses(all);
     const favs = all.filter((r) => r.favorite).length;
     const cnt = (n) => '<span class="cnt">' + n + "</span>";
+    const ORDERS = [["recenti", "Recenti"], ["voto", "Voto"], ["nome", "Nome"]];
+    $("#sort").innerHTML = all.length
+      ? "<span>Ordina:</span>" +
+        ORDERS.map(([o, t]) => '<button class="chip' + (state.order === o ? " on" : "") + '" data-act="sort" data-o="' + o + '" aria-pressed="' + (state.order === o) + '">' + t + "</button>").join("")
+      : "";
     $("#chips").innerHTML = all.length
       ? '<button class="chip' + (!state.course && !state.favOnly ? " on" : "") + '" data-act="chip" data-course="">Tutte' + cnt(all.length) + "</button>" +
         (favs ? '<button class="chip' + (state.favOnly ? " on" : "") + '" data-act="fav-chip">' + icon("heart", "sm") + "Preferite" + cnt(favs) + "</button>" : "") +
@@ -1503,6 +1517,17 @@
     "cook-check": (b) => cookCheck(b),
     "cook-minus": () => cookServings(-1),
     rate: (b) => setRating(Number(b.dataset.v)),
+    sort: (b) => {
+      const o = b.dataset.o;
+      if (!L.SORTS.includes(o)) return;
+      state.order = o;
+      try {
+        localStorage.setItem(ORDER_KEY, o);
+      } catch (e) {
+        /* storage blocked: the order holds until the app closes */
+      }
+      renderGrid();
+    },
     "cook-resume": () => {
       const s = state.cookNag;
       state.cookNag = null;
