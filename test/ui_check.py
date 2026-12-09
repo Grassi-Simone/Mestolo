@@ -18,7 +18,7 @@ SHOTS.mkdir(exist_ok=True)
 errors = []
 
 
-def open_page(browser, w=390, h=844, scheme="light", opts=None, hash_=""):
+def open_page(browser, w=390, h=844, scheme="light", opts=None, hash_="", init=""):
     ctx = browser.new_context(viewport={"width": w, "height": h}, color_scheme=scheme, device_scale_factor=2)
     page = ctx.new_page()
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text else None)
@@ -26,6 +26,8 @@ def open_page(browser, w=390, h=844, scheme="light", opts=None, hash_=""):
     page.route(re.compile(r"https://fonts\.(googleapis|gstatic)\.com/.*"), lambda r: r.abort())
     page.add_init_script("window.__MOCK = " + json.dumps(opts or {}) + ";")
     page.add_init_script(MOCK)
+    if init:
+        page.add_init_script(init)
     page.goto(URL + hash_)
     return page
 
@@ -699,6 +701,94 @@ def task_cucina(browser):
 
 
 TASKS["cucina"] = task_cucina
+
+WAKE = """
+window.__wl = [];
+Object.defineProperty(navigator, "wakeLock", { configurable: true, value: { request: async (type) => {
+  const s = new EventTarget(); s.released = false;
+  s.release = async () => { if (s.released) return; s.released = true; window.__wl.push("release"); s.dispatchEvent(new Event("release")); };
+  window.__wl.push(type); window.__lastLock = s; return s; } } });
+"""
+
+
+def task_cucina_ripresa(browser):
+    page = open_page(browser, hash_="#r-rtorta3", init=WAKE)
+    wl = lambda: page.evaluate("window.__wl")
+    page.click("[data-act='cook']", timeout=5000)
+    expect(page.locator(".cook-count")).to_have_text("Ingredienti")
+    assert wl() == ["screen"], wl()
+    # Chrome drops the lock while Mestolo is in the background: coming back asks again
+    page.evaluate("window.__lastLock.release()")
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_function("window.__wl.length === 3")
+    assert wl() == ["screen", "release", "screen"], wl()
+    page.click("[data-act='cook-start']")
+    page.click("[data-act='cook-next']")
+    expect(page.locator(".cook-count")).to_have_text("2 di 3")
+    # Android closes Mestolo while a timer is set elsewhere: it reopens on the same step
+    page.reload()
+    expect(page.locator(".cook-count")).to_have_text("2 di 3", timeout=5000)
+    # leaving lets the screen sleep; Cucina brings back the same step
+    page.click("[data-act='cook-close']")
+    page.wait_for_function("window.__wl.includes('release')")
+    page.click("[data-act='cook']")
+    expect(page.locator(".cook-count")).to_have_text("2 di 3")
+    # reopening the app on the recipe list offers to resume
+    page.goto(URL + "#ricette")
+    page.reload()
+    nag = page.locator("#cook-nag .nag")
+    expect(nag).to_contain_text("Stai cucinando «Torta di mele della nonna»", timeout=5000)
+    shot(page, "cucina-striscia")
+    nag.locator("[data-act='cook-resume']").click()
+    expect(page.locator(".cook-count")).to_have_text("2 di 3")
+    # Fine forgets the cooking
+    page.click("[data-act='cook-next']")
+    page.click("[data-act='cook-next']")
+    expect(page).to_have_url(re.compile(r"#r-rtorta3$"))
+    page.goto(URL + "#ricette")
+    page.reload()
+    expect(page.locator(".card").first).to_be_visible(timeout=5000)
+    expect(page.locator("#cook-nag .nag")).to_have_count(0)
+    # so does the strip's ✕
+    page.goto(URL + "#cucina-rtorta3")
+    expect(page.locator(".cook-count")).to_have_text("Ingredienti", timeout=5000)
+    page.goto(URL + "#ricette")
+    page.reload()
+    page.locator("#cook-nag [data-act='cook-dismiss']").click(timeout=5000)
+    expect(page.locator("#cook-nag .nag")).to_have_count(0)
+    page.reload()
+    expect(page.locator(".card").first).to_be_visible(timeout=5000)
+    expect(page.locator("#cook-nag .nag")).to_have_count(0)
+    page.context.close()
+    saved = "localStorage.setItem('mestolo-cucina', JSON.stringify(%s));"
+    # older than 6 hours: no strip, and Cucina starts again from the list
+    old = open_page(browser, hash_="#ricette", init=saved % "{id: 'rtorta3', step: 2, servings: 8, checked: [], at: Date.now() - 7 * 3600 * 1000}")
+    expect(old.locator(".card").first).to_be_visible(timeout=5000)
+    expect(old.locator("#cook-nag .nag")).to_have_count(0)
+    old.goto(URL + "#cucina-rtorta3")
+    expect(old.locator(".cook-count")).to_have_text("Ingredienti")
+    old.context.close()
+    # a saved step the recipe no longer has: the last one
+    far = open_page(browser, hash_="#cucina-rtorta3", init=saved % "{id: 'rtorta3', step: 9, servings: 8, checked: [], at: Date.now()}")
+    expect(far.locator(".cook-count")).to_have_text("3 di 3", timeout=5000)
+    far.context.close()
+    # a recipe deleted since: no strip
+    lost = open_page(browser, hash_="#ricette", init=saved % "{id: 'rgone', step: 1, servings: 2, checked: [], at: Date.now()}")
+    expect(lost.locator(".card").first).to_be_visible(timeout=5000)
+    expect(lost.locator("#cook-nag .nag")).to_have_count(0)
+    lost.context.close()
+    # a phone without the screen lock, or one that refuses it: cooking works, no console errors
+    for init in (
+        "Object.defineProperty(navigator, 'wakeLock', {configurable: true, value: undefined});",
+        "Object.defineProperty(navigator, 'wakeLock', {configurable: true, value: {request: async () => { throw new DOMException('no', 'NotAllowedError'); }}});",
+    ):
+        p = open_page(browser, hash_="#cucina-rtorta3", init=init)
+        p.click("[data-act='cook-start']", timeout=5000)
+        expect(p.locator(".cook-count")).to_have_text("1 di 3")
+        p.context.close()
+
+
+TASKS["cucina-ripresa"] = task_cucina_ripresa
 
 
 def main():

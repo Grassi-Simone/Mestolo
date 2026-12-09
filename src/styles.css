@@ -367,3 +367,5 @@ body[data-route=cucina] #appbar,body[data-route=cucina] #tabs{display:none}
 .cook-l{justify-self:start}
 .cook-r{justify-self:end}
 .cook-count{font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cook-nag .nag-acts{display:flex;align-items:center;gap:6px;flex:none}
+.cook-nag .icon-btn{width:36px;height:36px;background:transparent}

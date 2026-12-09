@@ -46,7 +46,7 @@
     plan: [], grocery: { checked: {}, extras: [] },
     query: "", course: "", favOnly: false, servings: {}, group: "reparto",
     can: { write: true, photos: false },
-    cook: null,
+    cook: null, cookNag: null,
   };
   let db = null, assets = null, user = null, backup = null;
   const rec = (id) => state.recipes.get(id);
@@ -167,8 +167,11 @@
   function onRoute() {
     const [r, p] = parseHash();
     closeSheet();
+    const was = state.route;
     state.route = r;
     state.param = p;
+    if (r === "cucina") wakeOn();
+    else if (was === "cucina") wakeOff();
     const tab = r === "ricetta" || r === "modifica" || r === "cucina" ? "ricette" : r === "autore" ? "autori" : r;
     document.body.dataset.sec = tab;
     document.body.dataset.route = r;
@@ -244,7 +247,7 @@
       '<label class="search">' + icon("search") +
       '<input id="search" type="search" aria-label="Cerca ricette" placeholder="Cerca ricette, ingredienti, autori" autocomplete="off" enterkeyhint="search" value="' + esc(state.query) + '"></label>' +
       (state.can.write ? "" : '<p class="ro-note">Sola lettura: puoi consultare le ricette ma non modificarle.</p>') +
-      '</div></header><div class="wrap"><div id="backup-nag"></div><div class="chips" id="chips"></div><section class="grid" id="grid"></section></div>';
+      '</div></header><div class="wrap"><div id="cook-nag"></div><div id="backup-nag"></div><div class="chips" id="chips"></div><section class="grid" id="grid"></section></div>';
     $("#search").addEventListener("input", (e) => {
       state.query = e.target.value;
       renderGrid();
@@ -257,6 +260,7 @@
     if (!grid) return;
     const all = sortedRecipes();
     $("#count").textContent = state.loaded ? (all.length === 1 ? "1 ricetta" : all.length + " ricette") : "";
+    $("#cook-nag").innerHTML = state.loaded ? cookNagHTML() : "";
     $("#backup-nag").innerHTML = state.loaded ? nagHTML() : "";
     const present = L.COURSES.filter((c) => all.some((r) => r.course === c));
     if (state.course && !present.includes(state.course)) state.course = "";
@@ -410,10 +414,87 @@
   // ---------- cooking mode ----------
   // state.cook: the recipe being cooked, the screen (0 = the list to tick, 1..N = the steps), the servings
   // and the ticked rows of the list (their index in the list by preparation).
+  // The cooking in progress is saved on the phone at every tap, so that it survives Android closing Mestolo
+  // while a timer is set in another app. One at a time; never part of the backup.
+  const COOK_KEY = "mestolo-cucina";
+  function loadCook() {
+    try {
+      const x = JSON.parse(localStorage.getItem(COOK_KEY) || "null");
+      return x && typeof x === "object" && typeof x.id === "string" ? x : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function saveCook() {
+    if (!state.cook) return;
+    try {
+      localStorage.setItem(COOK_KEY, JSON.stringify(Object.assign({}, state.cook, { at: Date.now() })));
+    } catch (e) {
+      /* storage blocked or full: cooking goes on, only the resume is lost */
+    }
+  }
+  function forgetCook() {
+    try {
+      localStorage.removeItem(COOK_KEY);
+    } catch (e) {
+      /* nothing saved */
+    }
+  }
+
   function enterCook(id) {
     if (state.cook && state.cook.id === id) return;
     const r = rec(id);
-    state.cook = { id: id, step: 0, servings: state.servings[id] || r.servings, checked: [] };
+    const saved = loadCook();
+    if (saved && saved.id === id && L.freshCook(saved, Date.now())) {
+      const servings = saved.servings >= 1 ? Math.min(50, Math.round(saved.servings)) : state.servings[id] || r.servings;
+      const step = Math.min(Math.max(0, Math.floor(Number(saved.step) || 0)), r.steps.length);
+      state.cook = { id: id, step: step, servings: servings, checked: Array.isArray(saved.checked) ? saved.checked.filter(Number.isInteger) : [] };
+      state.servings[id] = servings;
+    } else {
+      state.cook = { id: id, step: 0, servings: state.servings[id] || r.servings, checked: [] };
+    }
+    saveCook();
+  }
+
+  // The screen stays on while cooking. Chrome drops the lock when Mestolo goes to the background, so it is
+  // asked again on the way back. A phone that does not allow it just lets the screen sleep.
+  let wakeLock = null;
+  let wakeAsking = false;
+  function wakeOn() {
+    const wl = navigator.wakeLock;
+    if (!wl || typeof wl.request !== "function" || wakeLock || wakeAsking) return;
+    wakeAsking = true;
+    Promise.resolve()
+      .then(() => wl.request("screen"))
+      .then((lock) => {
+        wakeAsking = false;
+        if (!lock) return;
+        if (state.route !== "cucina") return Promise.resolve().then(() => lock.release()).catch(() => {});
+        wakeLock = lock;
+        if (typeof lock.addEventListener === "function") lock.addEventListener("release", () => wakeLock === lock && (wakeLock = null));
+      })
+      .catch(() => {
+        wakeAsking = false;
+      });
+  }
+  function wakeOff() {
+    const lock = wakeLock;
+    wakeLock = null;
+    if (lock) Promise.resolve().then(() => lock.release()).catch(() => {});
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && state.route === "cucina") wakeOn();
+  });
+
+  function cookNagHTML() {
+    const s = state.cookNag;
+    const r = s && rec(s.id);
+    if (!r) return "";
+    return (
+      '<div class="nag cook-nag"><span>Stai cucinando «' + esc(r.title) + '»</span><span class="nag-acts">' +
+      '<button type="button" class="btn sm" data-act="cook-resume">Riprendi</button>' +
+      '<button type="button" class="icon-btn" data-act="cook-dismiss" aria-label="Non riprendere">' + icon("x") + "</button></span></div>"
+    );
   }
 
   function cookIngHTML(dose, name, note) {
@@ -427,6 +508,7 @@
       return;
     }
     if (!state.cook || state.cook.id !== r.id) enterCook(r.id);
+    state.cookNag = null;
     const c = state.cook;
     const n = r.steps.length;
     c.step = Math.min(Math.max(0, c.step), n);
@@ -477,6 +559,7 @@
   function cookGo(step) {
     if (!state.cook) return;
     state.cook.step = step;
+    saveCook();
     renderCook();
     window.scrollTo(0, 0);
   }
@@ -485,6 +568,7 @@
     if (!r || !state.cook) return;
     if (state.cook.step < r.steps.length) return cookGo(state.cook.step + 1);
     state.cook = null;
+    forgetCook();
     go("r-" + r.id);
   }
   function cookServings(delta) {
@@ -492,6 +576,7 @@
     if (!c) return;
     c.servings = Math.min(50, Math.max(1, c.servings + delta));
     state.servings[c.id] = c.servings;
+    saveCook();
     renderCook();
   }
   function cookCheck(b) {
@@ -501,6 +586,7 @@
     const i = c.checked.indexOf(at);
     if (i >= 0) c.checked.splice(i, 1);
     else c.checked.push(at);
+    saveCook();
     renderCook();
   }
 
@@ -1350,6 +1436,18 @@
     "cook-close": () => go("r-" + state.param),
     "cook-check": (b) => cookCheck(b),
     "cook-minus": () => cookServings(-1),
+    "cook-resume": () => {
+      const s = state.cookNag;
+      state.cookNag = null;
+      if (s) go("cucina-" + s.id);
+    },
+    "cook-dismiss": () => {
+      const s = state.cookNag;
+      state.cookNag = null;
+      if (s && state.cook && state.cook.id === s.id) state.cook = null;
+      forgetCook();
+      renderGrid();
+    },
     "cook-plus": () => cookServings(1),
     "serv-minus": () => setServings(-1),
     "serv-plus": () => setServings(1),
@@ -1570,6 +1668,8 @@
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   async function init() {
+    const saved = loadCook();
+    state.cookNag = state.route === "ricette" && L.freshCook(saved, Date.now()) ? saved : null;
     const c = window.MestoloRuntime;
     if (!c || typeof c.use !== "function") {
       state.mode = "noruntime";
