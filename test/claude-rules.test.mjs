@@ -98,6 +98,10 @@ test("the instructions give numbers for the salt of the pasta water and split sa
   assert.ok(doc.includes('due righe, "sale grosso" per l\'acqua e "sale fino" per condire'), "two rows");
 });
 
+test("the instructions always count the salt of the pasta water, with the usual dose, even when the material does not name it", () => {
+  assert.ok(doc.includes("anche se il materiale non nomina il sale"));
+});
+
 test("the instructions ask to call ingredients in the steps by their name in the list", () => {
   assert.ok(doc.includes("con lo stesso nome della lista"));
 });
