@@ -471,23 +471,31 @@
   // A macro of 0 is a real value (no carbs in a steak), unlike a dose of 0.
   const ZERO = /^\s*0+(?:[.,]0+)?\s*(?:g|kcal)?\s*$/i;
 
+  const whole = (v) => (v == null ? null : Math.round(v));
+  // Salt keeps one decimal: a serving often has less than a gram.
+  const tenth = (v) => (v == null ? null : Math.round(v * 10) / 10);
+
+  // The four values of every recipe, plus sugars, fibre and salt only when the recipe has them:
+  // recipes saved before 11 December have none, and for them the value is unknown, not 0.
   function normNutrition(raw) {
     if (!raw || typeof raw !== "object") return null;
-    const num = (...keys) => {
+    const read = (...keys) => {
       for (const k of keys) {
         if (raw[k] === 0 || (typeof raw[k] === "string" && ZERO.test(raw[k]))) return 0;
         const n = parseNum(raw[k]);
-        if (n != null) return Math.round(n);
+        if (n != null) return n;
       }
       return null;
     };
     const n = {
-      kcal: num("kcal", "calorie", "calories"),
-      protein: num("protein", "proteine", "proteins"),
-      carbs: num("carbs", "carboidrati", "carbohydrates"),
-      fat: num("fat", "grassi", "fats"),
+      kcal: whole(read("kcal", "calorie", "calories")),
+      protein: whole(read("protein", "proteine", "proteins")),
+      carbs: whole(read("carbs", "carboidrati", "carbohydrates")),
+      fat: whole(read("fat", "grassi", "fats")),
     };
-    return n.kcal == null && n.protein == null && n.carbs == null && n.fat == null ? null : n;
+    const more = { sugars: whole(read("sugars", "zuccheri")), fiber: whole(read("fiber", "fibre", "fibra")), salt: tenth(read("salt", "sale")) };
+    for (const k of Object.keys(more)) if (more[k] != null) n[k] = more[k];
+    return Object.keys(n).every((k) => n[k] == null) ? null : n;
   }
 
   function cleanAuthor(a) {
@@ -535,6 +543,9 @@
   const NUTRITION_SOURCES = ["sito", "calcolate", "stima", "manuale"];
   const METRIC_GRAMS = { g: 1, kg: 1000, ml: 1, l: 1000 };
   const numOf = (v) => (typeof v === "number" ? (Number.isFinite(v) ? v : null) : typeof v === "string" ? parseNum(v) : null);
+  // A value per 100 g as the transcription writes it; "0" as text is 0, which parseNum leaves out.
+  const per100Of = (v) => (typeof v === "string" && ZERO.test(v) ? 0 : numOf(v));
+  const MORE = ["sugars", "fiber", "salt"];
 
   // Per-serving nutrition from the ingredients. Doses in g, kg, ml or l give the weight (a millilitre
   // counts as a gram); other doses use the transcription's "grams". Each weight is scaled by "eaten", the share
@@ -550,7 +561,10 @@
       if (!byName.has(k)) byName.set(k, []);
       byName.get(k).push(x);
     }
-    const tot = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+    const tot = { kcal: 0, protein: 0, carbs: 0, fat: 0, sugars: 0, fiber: 0, salt: 0 };
+    // Sugars, fibre and salt count only if the transcription has them: one written in an
+    // ingredient's values is enough, and an ingredient that leaves one out counts 0, like the macros.
+    const seen = {};
     for (const ing of list) {
       const rows = byName.get(normText(ing.name));
       const src = (rows && (rows.length > 1 ? rows.shift() : rows[0])) || {};
@@ -564,9 +578,37 @@
       tot.protein += g * (numOf(p.protein) || 0);
       tot.carbs += g * (numOf(p.carbs) || 0);
       tot.fat += g * (numOf(p.fat) || 0);
+      for (const k of MORE) {
+        const v = per100Of(p[k]);
+        if (v == null) continue;
+        seen[k] = true;
+        tot[k] += g * v;
+      }
     }
     const s = Math.max(1, Number(servings) || 1);
-    return { kcal: Math.round(tot.kcal / s), protein: Math.round(tot.protein / s), carbs: Math.round(tot.carbs / s), fat: Math.round(tot.fat / s) };
+    const out = { kcal: Math.round(tot.kcal / s), protein: Math.round(tot.protein / s), carbs: Math.round(tot.carbs / s), fat: Math.round(tot.fat / s) };
+    if (seen.sugars) out.sugars = whole(tot.sugars / s);
+    if (seen.fiber) out.fiber = whole(tot.fiber / s);
+    if (seen.salt) out.salt = tenth(tot.salt / s);
+    return out;
+  }
+
+  // The day's values per person in the plan: a serving of each planned recipe, value by value.
+  // A value that no recipe of the day has is left out; null when the day has no values at all.
+  const DAY_VALUES = ["kcal", "protein", "carbs", "fat", "sugars", "fiber", "salt"];
+  function dayNutrition(items, byId) {
+    const tot = {};
+    for (const it of items || []) {
+      const r = it && byId[it.recipeId];
+      const n = r && r.nutrition;
+      if (!n || typeof n !== "object") continue;
+      for (const k of DAY_VALUES) if (typeof n[k] === "number" && Number.isFinite(n[k])) tot[k] = (tot[k] || 0) + n[k];
+    }
+    const keys = DAY_VALUES.filter((k) => k in tot);
+    if (!keys.length) return null;
+    const out = {};
+    for (const k of keys) out[k] = k === "salt" ? tenth(tot[k]) : whole(tot[k]);
+    return out;
   }
 
   // ---------- rating and order ----------
@@ -762,7 +804,7 @@
     COURSES, AISLES, MEALS, normalizeRecipe, parseIngredientLine,
     dateKey, parseKey, addDays, mondayOf, weekDays, weekLabel, dayLabel, MONTHS,
     buildGrocery, groceryLine, groceryText, dayKcal, ingredientKey, groupIngredients,
-    authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition, readyRecipe, stepIngredients, DOSE_SEP, markTimes, freshCook, COOK_TTL, normRating, SORTS, sortRecipes,
+    authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition, dayNutrition, readyRecipe, stepIngredients, DOSE_SEP, markTimes, freshCook, COOK_TTL, normRating, SORTS, sortRecipes,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MestoloLogic = api;
