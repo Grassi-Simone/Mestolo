@@ -985,6 +985,84 @@ def task_ordine(browser):
 
 TASKS["ordine"] = task_ordine
 
+VALORI = {
+    "rpomodoro": {"title": "Pasta al pomodoro", "course": "Primo", "servings": 2, "nutritionSource": "calcolate",
+                  "ingredients": [{"qty": 160, "unit": "g", "name": "spaghetti", "note": "", "aisle": "Pasta, riso e cereali", "group": ""}],
+                  "steps": ["Cuoci gli spaghetti."],
+                  "nutrition": {"kcal": 450, "protein": 14, "carbs": 80, "fat": 8, "sugars": 9, "fiber": 6, "salt": 2.1}},
+    "rbistecca": {"title": "Bistecca ai ferri", "course": "Secondo", "servings": 1, "nutritionSource": "calcolate",
+                  "ingredients": [{"qty": 250, "unit": "g", "name": "bistecca", "note": "", "aisle": "Carne e pesce", "group": ""}],
+                  "steps": ["Cuoci la bistecca sulla griglia."],
+                  "nutrition": {"kcal": 300, "protein": 25, "carbs": 0, "fat": 20, "sugars": 0, "fiber": 0, "salt": 0.4}},
+}
+SALATA = {
+    "mestolo": 1, "title": "Spaghetti aglio e olio", "author": "", "course": "Primo", "servings": 2, "prepMin": 5, "cookMin": 10,
+    "ingredients": [
+        {"qty": 200, "unit": "g", "name": "spaghetti", "note": "", "aisle": "Pasta, riso e cereali", "group": "",
+         "grams": 200, "eaten": 1, "per100": {"kcal": 350, "protein": 12, "carbs": 70, "sugars": 3, "fat": 1.5, "fiber": 3, "salt": 0}},
+        {"qty": 3, "unit": "cucchiaio", "name": "olio extravergine", "note": "", "aisle": "Spezie e condimenti", "group": "",
+         "grams": 30, "eaten": 1, "per100": {"kcal": 884, "protein": 0, "carbs": 0, "sugars": 0, "fat": 100, "fiber": 0, "salt": 0}},
+        {"qty": None, "unit": "", "name": "sale grosso", "note": "", "aisle": "Spezie e condimenti", "group": "",
+         "grams": 22, "eaten": 0.1, "per100": {"kcal": 0, "protein": 0, "carbs": 0, "sugars": 0, "fat": 0, "fiber": 0, "salt": 100}},
+    ],
+    "steps": ["Lessa gli spaghetti in acqua con il sale grosso.", "Condisci con l'olio extravergine."],
+    "nutrition": {"kcal": 999, "protein": 1, "carbs": 1, "sugars": 1, "fat": 1, "fiber": 1, "salt": 9}, "notes": "",
+}
+
+
+def task_valori(browser):
+    page = open_page(browser, hash_="#r-rpomodoro", opts={"extra": VALORI})
+    rows = page.locator(".nutri .macro")
+    expect(rows).to_have_count(6, timeout=5000)
+    want = [("Proteine", "14 g"), ("Carboidrati", "80 g"), ("di cui zuccheri", "9 g"), ("Grassi", "8 g"), ("Fibre", "6 g"), ("Sale", "2,1 g")]
+    for i, (label, value) in enumerate(want):
+        expect(rows.nth(i)).to_contain_text(label)
+        expect(rows.nth(i).locator("b")).to_have_text(value)
+    for i in (2, 4, 5):
+        expect(rows.nth(i).locator(".bar")).to_have_count(0)
+    # «di cui zuccheri» stays on one line, as tall as «Fibre»
+    assert abs(rows.nth(2).bounding_box()["height"] - rows.nth(4).bounding_box()["height"]) < 2
+    shot(page, "valori-ricetta")
+    # a value the dish does not have shows as 0
+    page.goto(URL + "#r-rbistecca")
+    expect(rows.nth(2).locator("b")).to_have_text("0 g", timeout=5000)
+    expect(rows.nth(4).locator("b")).to_have_text("0 g")
+    expect(rows.nth(5).locator("b")).to_have_text("0,4 g")
+    # Modifica shows the three values and saves a salt typed with the comma
+    page.goto(URL + "#r-rpomodoro")
+    page.click("[data-act='edit']")
+    expect(page.locator("#ed-sug")).to_have_value("9")
+    expect(page.locator("#ed-fib")).to_have_value("6")
+    expect(page.locator("#ed-salt")).to_have_value("2,1")
+    shot(page, "valori-modifica")
+    page.fill("#ed-salt", "1,8")
+    page.click("[data-act='save']")
+    expect(rows.nth(5).locator("b")).to_have_text("1,8 g", timeout=5000)
+    expect(page.locator(".nutri")).to_contain_text("inserite a mano")
+    # a recipe saved before 5.1: no new rows, empty fields, and saving it adds nothing
+    page.goto(URL + "#r-rcarbonara1")
+    expect(rows).to_have_count(3, timeout=5000)
+    page.click("[data-act='edit']")
+    expect(page.locator("#ed-sug")).to_have_value("")
+    expect(page.locator("#ed-fib")).to_have_value("")
+    expect(page.locator("#ed-salt")).to_have_value("")
+    page.click("[data-act='save']")
+    expect(page.locator("h1.r-title")).to_have_text("Spaghetti alla carbonara", timeout=5000)
+    expect(rows).to_have_count(3)
+    expect(page.locator(".nutri")).to_contain_text("stimate dall'IA")
+    # pasted from Claude: the values come from the ingredients, the salt of the pasta water for the part eaten
+    page.goto(URL + "#importa")
+    page.fill("#imp-text", json.dumps(SALATA, ensure_ascii=False))
+    page.click("[data-act='imp-save']")
+    expect(page.locator("h1.r-title")).to_have_text("Spaghetti aglio e olio", timeout=5000)
+    expect(rows.nth(2).locator("b")).to_have_text("3 g")
+    expect(rows.nth(4).locator("b")).to_have_text("3 g")
+    expect(rows.nth(5).locator("b")).to_have_text("1,1 g")
+    page.context.close()
+
+
+TASKS["valori"] = task_valori
+
 
 def main():
     wanted = sys.argv[1:] or list(TASKS)

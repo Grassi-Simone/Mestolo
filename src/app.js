@@ -9,6 +9,7 @@
   const NUTRI_LABEL = { sito: "indicate dal sito", calcolate: "calcolate dagli ingredienti", stima: "stimate dall'IA", manuale: "inserite a mano" };
   const icon = (id, cls) => '<svg class="ic ' + (cls || "") + '" aria-hidden="true"><use href="#i-' + id + '"/></svg>';
   const fmtInt = (n) => new Intl.NumberFormat("it-IT").format(Math.round(n));
+  const fmtSalt = (n) => new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 }).format(n);
   const mins = (m) => (m >= 60 ? Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : "") : m + " min");
   const view = $("#view");
 
@@ -371,13 +372,15 @@
     if (n && (n.kcal || n.protein || n.carbs || n.fat)) {
       const parts = [["Proteine", n.protein, 4], ["Carboidrati", n.carbs, 4], ["Grassi", n.fat, 9]];
       const tot = parts.reduce((s, p) => s + (p[1] || 0) * p[2], 0) || 1;
+      const bar = (p) =>
+        p[1] == null ? "" : '<div class="macro"><span>' + p[0] + '</span><span class="bar"><i data-w="' + Math.round(((p[1] * p[2]) / tot) * 100) + '"></i></span><b>' + fmtInt(p[1]) + " g</b></div>";
+      // Sugars, fibre and salt have no bar. Recipes saved before 11 December do not have them, and 0 is shown.
+      const plain = (label, v, fmt, cls) => (v == null ? "" : '<div class="macro plain' + cls + '"><span>' + label + "</span><b>" + fmt(v) + " g</b></div>");
       nutri =
         '<section class="sec nutri"><h2>Per porzione <small>' + esc(NUTRI_LABEL[r.nutritionSource] || NUTRI_LABEL.stima) + "</small></h2>" +
         (n.kcal ? '<p class="kcal">' + fmtInt(n.kcal) + "<span>kcal</span></p>" : "") +
-        parts
-          .filter((p) => p[1] != null)
-          .map((p) => '<div class="macro"><span>' + p[0] + '</span><span class="bar"><i data-w="' + Math.round(((p[1] * p[2]) / tot) * 100) + '"></i></span><b>' + fmtInt(p[1]) + " g</b></div>")
-          .join("") +
+        bar(parts[0]) + bar(parts[1]) + plain("di cui zuccheri", n.sugars, fmtInt, " sub") + bar(parts[2]) +
+        plain("Fibre", n.fiber, fmtInt, "") + plain("Sale", n.salt, fmtSalt, "") +
         "</section>";
     }
     const made = new Date(r.createdAt || Date.now());
@@ -742,7 +745,10 @@
       '<label class="field"><span>kcal</span><input id="ed-kcal" inputmode="numeric" value="' + num(n.kcal) + '"></label>' +
       '<label class="field"><span>Proteine g</span><input id="ed-pro" inputmode="numeric" value="' + num(n.protein) + '"></label>' +
       '<label class="field"><span>Carboidrati g</span><input id="ed-carb" inputmode="numeric" value="' + num(n.carbs) + '"></label>' +
-      '<label class="field"><span>Grassi g</span><input id="ed-fat" inputmode="numeric" value="' + num(n.fat) + '"></label></div>' +
+      '<label class="field"><span>Grassi g</span><input id="ed-fat" inputmode="numeric" value="' + num(n.fat) + '"></label>' +
+      '<label class="field"><span>Zuccheri g</span><input id="ed-sug" inputmode="numeric" value="' + num(n.sugars) + '"></label>' +
+      '<label class="field"><span>Fibre g</span><input id="ed-fib" inputmode="numeric" value="' + num(n.fiber) + '"></label>' +
+      '<label class="field"><span>Sale g</span><input id="ed-salt" inputmode="decimal" value="' + (n.salt == null ? "" : esc(String(n.salt).replace(".", ","))) + '"></label></div>' +
       '<label class="field"><span>Note</span><textarea id="ed-notes" rows="3">' + esc(x.notes) + "</textarea></label>" +
       (r ? '<button type="button" class="btn danger ed-del" data-act="delete">' + icon("trash") + "Elimina ricetta</button>" : "") +
       '<div class="ed-bar"><button type="button" class="btn" data-act="cancel">Annulla</button><button type="button" class="btn primary" data-act="save">' + icon("check") + "Salva</button></div></form>";
@@ -827,7 +833,7 @@
         }));
       }),
       steps: $$(".ed-step-t").map((t) => t.value),
-      nutrition: { kcal: val("#ed-kcal"), protein: val("#ed-pro"), carbs: val("#ed-carb"), fat: val("#ed-fat") },
+      nutrition: { kcal: val("#ed-kcal"), protein: val("#ed-pro"), carbs: val("#ed-carb"), fat: val("#ed-fat"), sugars: val("#ed-sug"), fiber: val("#ed-fib"), salt: val("#ed-salt") },
       notes: val("#ed-notes"),
     };
   }

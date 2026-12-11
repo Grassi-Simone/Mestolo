@@ -199,6 +199,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 .macro .bar{height:10px;border-radius:5px;background:var(--bg);overflow:hidden}
 .macro .bar i{display:block;height:100%;background:var(--oil);border-radius:5px}
 .macro b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.macro.plain span{grid-column:1/3}
+.macro.sub span{padding-left:14px;color:var(--muted)}
 .notes{white-space:pre-wrap}
 .source{color:var(--muted);font-size:14px}
 
