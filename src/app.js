@@ -1262,15 +1262,30 @@
     const today = L.dateKey(new Date());
     if (!days.includes(state.day)) state.day = days.includes(today) ? today : days[0];
     const dayItems = state.plan.filter((i) => i.day === state.day);
-    const kcal = L.dayKcal(dayItems, byIdObj());
+    const by = byIdObj();
+    const kcal = L.dayKcal(dayItems, by);
     box.innerHTML =
       weekBarHTML(state.week, "week") +
       '<div class="days">' + daysHTML(state.week, state.day, "day", new Set(state.plan.map((i) => i.day))) + "</div>" +
       '<div class="day-h"><h2>' + esc(cap(L.dayLabel(state.day).long)) + "</h2>" +
-      (kcal ? '<p class="day-k">circa <b>' + fmtInt(kcal) + "</b> kcal a persona, stima</p>" : "") + "</div>" +
+      (kcal ? '<p class="day-k">circa <b>' + fmtInt(kcal) + "</b> kcal a persona, stima</p>" : "") + dayValuesHTML(L.dayNutrition(dayItems, by)) + "</div>" +
       L.MEALS.map((m) => mealHTML(m, dayItems.filter((i) => i.meal === m.key))).join("") +
       (state.loaded && !state.recipes.size && state.can.write ? '<p class="hint pad-t">Per riempire il piano servono ricette: <a class="link" href="#importa">importane una</a>.</p>' : "");
     wirePhotos(box);
+  }
+  // The day's other values per person, under the calories: what the day's recipes have, with no
+  // warning for a recipe without them (from 11 December every new recipe has them all).
+  function dayValuesHTML(d) {
+    if (!d) return "";
+    const parts = [];
+    if (d.protein != null) parts.push("Proteine " + fmtInt(d.protein) + " g");
+    if (d.carbs != null) parts.push("Carboidrati " + fmtInt(d.carbs) + " g" + (d.sugars != null ? " (zuccheri " + fmtInt(d.sugars) + " g)" : ""));
+    else if (d.sugars != null) parts.push("Zuccheri " + fmtInt(d.sugars) + " g");
+    if (d.fat != null) parts.push("Grassi " + fmtInt(d.fat) + " g");
+    if (d.fiber != null) parts.push("Fibre " + fmtInt(d.fiber) + " g");
+    if (d.salt != null) parts.push("Sale " + fmtSalt(d.salt) + " g");
+    // Each value stays on one line with its name; the line breaks only between values.
+    return parts.length ? '<p class="day-n">' + parts.map((x) => "<span>" + x + "</span>").join(" · ") + "</p>" : "";
   }
   function mealHTML(m, items) {
     return (

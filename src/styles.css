@@ -258,6 +258,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 .day-h h2{font-size:24px}
 .day-k{color:var(--muted);font-size:15px;white-space:nowrap}
 .day-k b{color:var(--ink);font-family:var(--display)}
+.day-n{flex-basis:100%;margin:0;color:var(--muted);font-size:14px}
+.day-n span{white-space:nowrap}
 .meal{padding-block:12px;border-bottom:1px solid var(--line);display:grid;gap:8px}
 .meal h3{font-size:17px;color:var(--yellow)}
 .pitem{display:grid;grid-template-columns:52px minmax(0,1fr) auto 40px;gap:10px;align-items:center}

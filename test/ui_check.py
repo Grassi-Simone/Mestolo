@@ -1064,6 +1064,36 @@ def task_valori(browser):
 TASKS["valori"] = task_valori
 
 
+def task_piano_valori(browser):
+    page = open_page(browser, hash_="#piano", opts={"extra": VALORI})
+    days = page.locator("#plan .day")
+    expect(days).to_have_count(7, timeout=5000)
+    # recipes saved before 5.1: only the values they have
+    days.nth(1).click()
+    expect(page.locator(".day-n")).to_have_text("Proteine 33 g · Carboidrati 125 g · Grassi 20 g")
+    # new recipes: a serving of each, value by value
+    days.nth(3).click()
+    expect(page.locator(".day-n")).to_have_count(0)
+    for meal, title in (("pranzo", "Pasta al pomodoro"), ("cena", "Bistecca ai ferri")):
+        page.click(".meal[data-meal='%s'] [data-act='plan-add']" % meal)
+        page.fill("#pick-q", title)
+        page.locator(".pick button", has_text=title).click()
+        expect(page.locator(".meal[data-meal='%s'] .pitem" % meal)).to_contain_text(title)
+    expect(page.locator(".day-k")).to_contain_text("750")
+    expect(page.locator(".day-n")).to_have_text("Proteine 39 g · Carboidrati 80 g (zuccheri 9 g) · Grassi 28 g · Fibre 6 g · Sale 2,5 g")
+    shot(page, "valori-piano")
+    # old and new recipes on the same day: what there is, with no warning
+    days.nth(0).click()
+    page.click(".meal[data-meal='pranzo'] [data-act='plan-add']")
+    page.fill("#pick-q", "Pasta al pomodoro")
+    page.locator(".pick button", has_text="Pasta al pomodoro").click()
+    expect(page.locator(".day-n")).to_have_text("Proteine 46 g · Carboidrati 150 g (zuccheri 9 g) · Grassi 48 g · Fibre 6 g · Sale 2,1 g")
+    page.context.close()
+
+
+TASKS["piano-valori"] = task_piano_valori
+
+
 def main():
     wanted = sys.argv[1:] or list(TASKS)
     with sync_playwright() as p:
