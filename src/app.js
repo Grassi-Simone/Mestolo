@@ -1306,7 +1306,7 @@
       ? '<div class="stepper" role="group" aria-label="Porzioni"><button type="button" data-act="plan-minus" data-id="' + id + '" aria-label="Meno porzioni">' + icon("minus", "sm") +
         "</button><output>" + esc(it.servings) + '</output><button type="button" data-act="plan-plus" data-id="' + id + '" aria-label="Più porzioni">' + icon("plus", "sm") + "</button></div>"
       : '<span class="hint">' + esc(it.servings) + " porz.</span>";
-    return '<div class="pitem">' + picHTML(r) + '<a href="#r-' + esc(r.id) + '">' + esc(r.title) + "</a>" + ctl + del + "</div>";
+    return '<div class="pitem">' + picHTML(r) + '<a href="#r-' + esc(r.id) + '" data-act="plan-open" data-id="' + id + '">' + esc(r.title) + "</a>" + ctl + del + "</div>";
   }
 
   function savePlan(items) {
@@ -1623,6 +1623,13 @@
     "plan-add": (b) => openPicker(b.dataset.meal),
     "plan-del": (b) => changePlanItem(b.dataset.id, () => null),
     "plan-minus": (b) => changePlanItem(b.dataset.id, (i) => Object.assign(i, { servings: Math.max(1, (i.servings || 1) - 1) })),
+    // From the plan a recipe opens with the servings of its meal; changing them there leaves the plan alone.
+    "plan-open": (b) => {
+      const it = (state.plan || []).find((x) => x.id === b.dataset.id);
+      if (!it) return;
+      if (rec(it.recipeId)) state.servings[it.recipeId] = it.servings;
+      location.hash = "#r-" + it.recipeId;
+    },
     "plan-plus": (b) => changePlanItem(b.dataset.id, (i) => Object.assign(i, { servings: Math.min(50, (i.servings || 1) + 1) })),
     pick: (b) => {
       const r = rec(b.dataset.id);

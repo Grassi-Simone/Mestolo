@@ -1121,6 +1121,36 @@ def task_barra(browser):
 TASKS["barra"] = task_barra
 
 
+def task_piano_porzioni(browser):
+    page = open_page(browser, hash_="#piano")
+    days = page.locator("#plan .day")
+    expect(days).to_have_count(7, timeout=5000)
+    days.nth(0).click()
+    item = page.locator(".meal[data-meal='cena'] .pitem", has_text="Spaghetti alla carbonara")
+    item.locator("[data-act='plan-plus']").click()
+    expect(item.locator("output")).to_have_text("3")
+    # the recipe opens with the servings of the meal
+    item.locator("a").click()
+    expect(page.locator("h1.r-title")).to_have_text("Spaghetti alla carbonara", timeout=5000)
+    expect(page.locator(".d-body .sec-h .stepper output").first).to_have_text("3 porzioni")
+    expect(page.locator(".d-body")).to_contain_text("270 g")
+    # and so does the cooking mode
+    page.click("[data-act='cook']")
+    expect(page.locator(".cook-serv .stepper output")).to_have_text("3 porzioni")
+    page.click("[data-act='cook-close']")
+    # changing the servings in the recipe leaves the plan alone
+    expect(page.locator("h1.r-title")).to_have_text("Spaghetti alla carbonara", timeout=5000)
+    page.click("[data-act='serv-plus']")
+    expect(page.locator(".d-body .sec-h .stepper output").first).to_have_text("4 porzioni")
+    page.goto(URL + "#piano")
+    days.nth(0).click()
+    expect(item.locator("output")).to_have_text("3")
+    page.context.close()
+
+
+TASKS["piano-porzioni"] = task_piano_porzioni
+
+
 def main():
     wanted = sys.argv[1:] or list(TASKS)
     with sync_playwright() as p:
