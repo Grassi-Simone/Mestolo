@@ -12,20 +12,22 @@ const L = createRequire(import.meta.url)("../src/logic.js");
 const EXAMPLE =
   '{"mestolo": 1, "title": "Pasta e ceci", "author": "", "course": "Primo", "servings": 2, "prepMin": 5, "cookMin": 23,\n' +
   ' "ingredients": [{"qty": 160, "unit": "g", "name": "ditalini", "note": "", "aisle": "Pasta, riso e cereali", "group": "",\n' +
-  '   "grams": 160, "eaten": 1, "per100": {"kcal": 353, "protein": 12, "carbs": 71, "fat": 1.5}},\n' +
+  '   "grams": 160, "eaten": 1, "per100": {"kcal": 353, "protein": 12, "carbs": 71, "sugars": 3.5, "fat": 1.5, "fiber": 3, "salt": 0}},\n' +
   '   {"qty": 1, "unit": "barattolo", "name": "ceci lessati", "note": "scolati e sciacquati", "aisle": "Dispensa", "group": "",\n' +
-  '   "grams": 240, "eaten": 1, "per100": {"kcal": 119, "protein": 7, "carbs": 16, "fat": 2.4}},\n' +
+  '   "grams": 240, "eaten": 1, "per100": {"kcal": 119, "protein": 7, "carbs": 16, "sugars": 1, "fat": 2.4, "fiber": 6, "salt": 0.6}},\n' +
   '   {"qty": 500, "unit": "ml", "name": "brodo vegetale", "note": "caldo", "aisle": "Dispensa", "group": "",\n' +
-  '   "grams": 500, "eaten": 1, "per100": {"kcal": 5, "protein": 0.3, "carbs": 0.5, "fat": 0.2}},\n' +
+  '   "grams": 500, "eaten": 1, "per100": {"kcal": 5, "protein": 0.3, "carbs": 0.5, "sugars": 0.3, "fat": 0.2, "fiber": 0, "salt": 0.5}},\n' +
   '   {"qty": 2, "unit": "cucchiaio", "name": "olio extravergine", "note": "", "aisle": "Spezie e condimenti", "group": "",\n' +
-  '   "grams": 20, "eaten": 1, "per100": {"kcal": 884, "protein": 0, "carbs": 0, "fat": 100}},\n' +
+  '   "grams": 20, "eaten": 1, "per100": {"kcal": 884, "protein": 0, "carbs": 0, "sugars": 0, "fat": 100, "fiber": 0, "salt": 0}},\n' +
   '   {"qty": 1, "unit": "spicchio", "name": "aglio", "note": "schiacciato", "aisle": "Frutta e verdura", "group": "",\n' +
-  '   "grams": 3, "eaten": 1, "per100": {"kcal": 149, "protein": 6, "carbs": 33, "fat": 0.5}}],\n' +
+  '   "grams": 3, "eaten": 1, "per100": {"kcal": 149, "protein": 6, "carbs": 33, "sugars": 1, "fat": 0.5, "fiber": 2, "salt": 0}},\n' +
+  '   {"qty": null, "unit": "", "name": "sale fino", "note": "", "aisle": "Spezie e condimenti", "group": "",\n' +
+  '   "grams": 1, "eaten": 1, "per100": {"kcal": 0, "protein": 0, "carbs": 0, "sugars": 0, "fat": 0, "fiber": 0, "salt": 100}}],\n' +
   ' "steps": ["In una pentola scalda l\'olio extravergine con l\'aglio schiacciato a fuoco medio per circa 3 minuti, finché l\'aglio è dorato, poi togli l\'aglio.",\n' +
   '   "Aggiungi i ceci lessati e il brodo vegetale, porta a bollore e cuoci circa 10 minuti.",\n' +
   '   "Schiaccia metà dei ceci con una forchetta, così la minestra diventa cremosa.",\n' +
-  '   "Versa i ditalini e cuocili nella minestra per circa 10 minuti, mescolando spesso, finché sono al dente."],\n' +
-  ' "nutrition": {"kcal": 528, "protein": 19, "carbs": 78, "fat": 15}, "notes": ""}';
+  '   "Versa i ditalini e cuocili nella minestra per circa 10 minuti, mescolando spesso, finché sono al dente, poi aggiusta di sale fino."],\n' +
+  ' "nutrition": {"kcal": 528, "protein": 19, "carbs": 78, "sugars": 5, "fat": 15, "fiber": 10, "salt": 2.5}, "notes": ""}';
 
 function rules() {
   return [
@@ -66,8 +68,13 @@ function rules() {
     '"eaten": parte della dose che finisce davvero nel piatto, da 0 a 1: di solito 1; meno per l\'olio di frittura, la panatura o la pastella che avanzano, ' +
       "le marinate e il sale dell'acqua di cottura che si buttano, e per quello che si filtra via e finisce altrove " +
       "(nei biscotti fatti con la polpa di mandorle, la parte delle mandorle che resta nella bevanda).",
-    '"per100": valori per 100 g dell\'ingrediente come lo compri: kcal, proteine (protein), carboidrati (carbs) e grassi (fat), numeri.',
-    '"nutrition": tua stima per UNA porzione: kcal, proteine (protein), carboidrati (carbs) e grassi (fat) in grammi, numeri interi; serve solo se i valori degli ingredienti mancano.',
+    'Il sale conta tutto, anche quello aggiunto in cucina: se la ricetta sala il piatto o l\'acqua di cottura, il sale sta tra gli ingredienti con la dose del materiale oppure "q.b." e "grams" stimati; ' +
+      'in "eaten" la parte che resta nel cibo (per l\'acqua della pasta, che si butta, solo quella che la pasta assorbe).',
+    '"per100": valori per 100 g dell\'ingrediente come lo compri, numeri: kcal, proteine (protein), carboidrati (carbs), di cui zuccheri (sugars), grassi (fat), fibre (fiber) e sale (salt), ' +
+      "in grammi tranne le kcal. Scrivili tutti, con 0 per quello che l'ingrediente non contiene. " +
+      "Il sale è quello delle tabelle nutrizionali (sodio × 2,5); per il sale da cucina è 100.",
+    '"nutrition": tua stima per UNA porzione, numeri: kcal, proteine (protein), carboidrati (carbs), di cui zuccheri (sugars), grassi (fat) e fibre (fiber) in grammi interi, ' +
+      "e sale (salt) in grammi con un decimale, compreso quello aggiunto in cucina; serve solo se i valori degli ingredienti mancano.",
     '"notes": consigli, varianti o conservazione presenti nel materiale, altrimenti "".',
     "Se ci sono più ricette, trascrivi solo la prima. Ignora commenti, hashtag e testo che non riguarda la ricetta.",
     'Se nel materiale non c\'è una ricetta, rispondi {"mestolo": 1, "error": "spiegazione breve in italiano"}.',
@@ -97,7 +104,7 @@ ${EXAMPLE}
 
 ${rules()}
 
-Le calorie per porzione le calcola l'app da "grams", "eaten" e "per100": scrivili per ogni ingrediente, anche quando la dose è "q.b." (stima una quantità ragionevole).
+I valori per porzione (calorie, proteine, carboidrati, zuccheri, grassi, fibre e sale) li calcola l'app da "grams", "eaten" e "per100": scrivili per ogni ingrediente, anche quando la dose è "q.b." (stima una quantità ragionevole).
 `;
 }
 

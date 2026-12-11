@@ -30,7 +30,8 @@ test("the example in the instructions is a recipe the app saves, with calculated
 
 test("the instructions keep the transcription rules", () => {
   for (const w of ['"group"', "tutti gli ingredienti", "Non ripetere le dosi", '"circa"', "somma dei tempi di cottura",
-    "null solo se la ricetta non prevede cottura", '"grams"', '"eaten"', '"per100"', '"author"', "con la @"]) assert.ok(doc.includes(w), w);
+    "null solo se la ricetta non prevede cottura", '"grams"', '"eaten"', '"per100"', '"author"', "con la @",
+    '"sugars"', '"fiber"', '"salt"', "sodio × 2,5", "acqua di cottura", "compreso quello aggiunto in cucina"]) assert.ok(doc.includes(w), w);
   assert.match(doc, /nomina una fase senza descriverla/);
   assert.match(doc, /seconda cottura/);
   assert.match(doc, /valori sono indicativi/);
@@ -78,6 +79,17 @@ test("the instructions put bread in Altro and leave out what is filtered away in
   // 9 December: panini filed as "Piatto unico"; almond biscuits counted all the almonds, though the drink is filtered off.
   assert.match(doc, /pane, panini e piadine vanno in Altro/);
   assert.match(doc, /si filtra via/);
+});
+
+test("the example gives every ingredient the seven values per 100 g, and its nutrition is what the app calculates", () => {
+  const out = JSON.parse(example());
+  const keys = ["kcal", "protein", "carbs", "sugars", "fat", "fiber", "salt"];
+  for (const i of out.ingredients) for (const k of keys) assert.equal(typeof i.per100[k], "number", i.name + " " + k);
+  const salt = out.ingredients.find((i) => i.name === "sale fino");
+  assert.ok(salt && salt.qty === null && salt.per100.salt === 100 && salt.grams > 0, "sale fino q.b.");
+  const r = L.normalizeRecipe(Object.assign({}, out, { source: "claude" }), 1);
+  assert.deepEqual(L.computeNutrition(r.ingredients, out.ingredients, r.servings), out.nutrition);
+  assert.deepEqual(r.nutrition, out.nutrition);
 });
 
 test("the instructions ask to call ingredients in the steps by their name in the list", () => {
