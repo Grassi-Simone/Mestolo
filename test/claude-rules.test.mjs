@@ -92,6 +92,12 @@ test("the example gives every ingredient the seven values per 100 g, and its nut
   assert.deepEqual(r.nutrition, out.nutrition);
 });
 
+test("the instructions give numbers for the salt of the pasta water and split salt used for the water and for seasoning", () => {
+  assert.ok(doc.includes("solo quella che la pasta assorbe"), "absorbed part");
+  assert.ok(doc.includes('per 200 g di pasta: "grams": 20 ed "eaten": 0.1'), "worked case");
+  assert.ok(doc.includes('due righe, "sale grosso" per l\'acqua e "sale fino" per condire'), "two rows");
+});
+
 test("the instructions ask to call ingredients in the steps by their name in the list", () => {
   assert.ok(doc.includes("con lo stesso nome della lista"));
 });

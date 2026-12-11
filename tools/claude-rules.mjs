@@ -69,7 +69,9 @@ function rules() {
       "le marinate e il sale dell'acqua di cottura che si buttano, e per quello che si filtra via e finisce altrove " +
       "(nei biscotti fatti con la polpa di mandorle, la parte delle mandorle che resta nella bevanda).",
     'Il sale conta tutto, anche quello aggiunto in cucina: se la ricetta sala il piatto o l\'acqua di cottura, il sale sta tra gli ingredienti con la dose del materiale oppure "q.b." e "grams" stimati; ' +
-      'in "eaten" la parte che resta nel cibo (per l\'acqua della pasta, che si butta, solo quella che la pasta assorbe).',
+      'in "eaten" la parte che resta nel cibo. Dell\'acqua della pasta, che si butta, conta solo quella che la pasta assorbe, circa un decimo: ' +
+      'con la dose solita di 10 g di sale grosso per litro e un litro ogni 100 g di pasta, per 200 g di pasta: "grams": 20 ed "eaten": 0.1. ' +
+      'Se lo stesso sale serve per l\'acqua e per condire, scrivi due righe, "sale grosso" per l\'acqua e "sale fino" per condire, ognuna con i suoi "grams" e il suo "eaten".',
     '"per100": valori per 100 g dell\'ingrediente come lo compri, numeri: kcal, proteine (protein), carboidrati (carbs), di cui zuccheri (sugars), grassi (fat), fibre (fiber) e sale (salt), ' +
       "in grammi tranne le kcal. Scrivili tutti, con 0 per quello che l'ingrediente non contiene. " +
       "Il sale è quello delle tabelle nutrizionali (sodio × 2,5); per il sale da cucina è 100.",
