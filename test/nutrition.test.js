@@ -51,3 +51,12 @@ test("dayNutrition adds a serving of each recipe, value by value, and leaves out
   assert.equal(L.dayNutrition([it("X")], by), null);
   assert.equal(L.dayNutrition([], by), null);
 });
+
+test("calorieSplit gives each macronutrient's share of the calories, in whole percents that add up to 100", () => {
+  assert.deepEqual(L.calorieSplit({ protein: 35, carbs: 0, fat: 10 }), [["protein", 61], ["carbs", 0], ["fat", 39]]);
+  assert.deepEqual(L.calorieSplit({ protein: 19, carbs: 78, fat: 15 }), [["protein", 14], ["carbs", 60], ["fat", 26]]);
+  assert.deepEqual(L.calorieSplit({ protein: 10, carbs: 10, fat: null }), [["protein", 50], ["carbs", 50]]);
+  assert.equal(L.calorieSplit({ protein: 0, carbs: 0, fat: 0 }), null);
+  assert.equal(L.calorieSplit({ kcal: 300 }), null);
+  assert.equal(L.calorieSplit(null), null);
+});

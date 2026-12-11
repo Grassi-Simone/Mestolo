@@ -1094,6 +1094,33 @@ def task_piano_valori(browser):
 TASKS["piano-valori"] = task_piano_valori
 
 
+def task_barra(browser):
+    page = open_page(browser, hash_="#r-rpomodoro", opts={"extra": VALORI})
+    split = page.locator(".nutri .split")
+    expect(split.locator("i")).to_have_count(3, timeout=5000)
+    legend = page.locator(".nutri .split-legend span")
+    expect(legend).to_have_text(["Proteine 13%", "Carboidrati 71%", "Grassi 16%"])
+    # the legend wraps between items on a narrow phone, so no dots that would dangle at a line end
+    expect(page.locator(".nutri .split-legend")).not_to_contain_text("·")
+    expect(page.locator(".nutri .bar")).to_have_count(0)
+    expect(page.locator(".nutri .macro")).to_have_count(6)
+    expect(page.locator(".nutri .macro").nth(0).locator("b")).to_have_text("14 g")
+    w = [split.locator("i").nth(i).bounding_box()["width"] for i in range(3)]
+    assert abs(w[1] / sum(w) - 0.71) < 0.03, w
+    page.locator(".nutri").screenshot(path=str(SHOTS / "barra-chiaro.png"))
+    # a part at zero is not drawn but stays in the legend
+    page.goto(URL + "#r-rbistecca")
+    expect(legend).to_have_text(["Proteine 36%", "Carboidrati 0%", "Grassi 64%"], timeout=5000)
+    expect(split.locator("i")).to_have_count(2)
+    # a recipe saved before 5.1 has the three values the bar needs
+    page.goto(URL + "#r-rcarbonara1")
+    expect(legend).to_have_text(["Proteine 17%", "Carboidrati 36%", "Grassi 47%"], timeout=5000)
+    page.context.close()
+
+
+TASKS["barra"] = task_barra
+
+
 def main():
     wanted = sys.argv[1:] or list(TASKS)
     with sync_playwright() as p:

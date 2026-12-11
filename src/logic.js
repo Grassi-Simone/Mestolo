@@ -593,6 +593,23 @@
     return out;
   }
 
+  // Where a serving's calories come from: protein, carbs and fat at 4, 4 and 9 kcal per gram, as whole
+  // percents that add up to 100 (the points left by rounding down go to the largest remainders).
+  // Only the values the recipe has; null when they give no calories at all.
+  const SPLIT = [["protein", 4], ["carbs", 4], ["fat", 9]];
+  function calorieSplit(n) {
+    if (!n || typeof n !== "object") return null;
+    const parts = SPLIT.filter(([k]) => typeof n[k] === "number" && Number.isFinite(n[k]) && n[k] >= 0).map(([k, f]) => [k, n[k] * f]);
+    const tot = parts.reduce((s, p) => s + p[1], 0);
+    if (!(tot > 0)) return null;
+    const exact = parts.map(([k, e]) => [k, (e / tot) * 100]);
+    const out = exact.map(([k, x]) => [k, Math.floor(x)]);
+    let left = 100 - out.reduce((s, p) => s + p[1], 0);
+    const order = exact.map(([, x], i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0]);
+    for (let j = 0; left > 0 && j < order.length; j++, left--) out[order[j][1]][1] += 1;
+    return out;
+  }
+
   // The day's values per person in the plan: a serving of each planned recipe, value by value.
   // A value that no recipe of the day has is left out; null when the day has no values at all.
   const DAY_VALUES = ["kcal", "protein", "carbs", "fat", "sugars", "fiber", "salt"];
@@ -804,7 +821,7 @@
     COURSES, AISLES, MEALS, normalizeRecipe, parseIngredientLine,
     dateKey, parseKey, addDays, mondayOf, weekDays, weekLabel, dayLabel, MONTHS,
     buildGrocery, groceryLine, groceryText, dayKcal, ingredientKey, groupIngredients,
-    authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition, dayNutrition, readyRecipe, stepIngredients, DOSE_SEP, markTimes, freshCook, COOK_TTL, normRating, SORTS, sortRecipes,
+    authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition, dayNutrition, calorieSplit, readyRecipe, stepIngredients, DOSE_SEP, markTimes, freshCook, COOK_TTL, normRating, SORTS, sortRecipes,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MestoloLogic = api;

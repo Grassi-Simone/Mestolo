@@ -10,6 +10,7 @@
   const icon = (id, cls) => '<svg class="ic ' + (cls || "") + '" aria-hidden="true"><use href="#i-' + id + '"/></svg>';
   const fmtInt = (n) => new Intl.NumberFormat("it-IT").format(Math.round(n));
   const fmtSalt = (n) => new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 }).format(n);
+  const SPLIT_NAMES = { protein: "Proteine", carbs: "Carboidrati", fat: "Grassi" };
   const mins = (m) => (m >= 60 ? Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : "") : m + " min");
   const view = $("#view");
 
@@ -370,17 +371,19 @@
     const n = r.nutrition;
     let nutri = "";
     if (n && (n.kcal || n.protein || n.carbs || n.fat)) {
-      const parts = [["Proteine", n.protein, 4], ["Carboidrati", n.carbs, 4], ["Grassi", n.fat, 9]];
-      const tot = parts.reduce((s, p) => s + (p[1] || 0) * p[2], 0) || 1;
-      const bar = (p) =>
-        p[1] == null ? "" : '<div class="macro"><span>' + p[0] + '</span><span class="bar"><i data-w="' + Math.round(((p[1] * p[2]) / tot) * 100) + '"></i></span><b>' + fmtInt(p[1]) + " g</b></div>";
-      // Sugars, fibre and salt have no bar. Recipes saved before 11 December do not have them, and 0 is shown.
+      // One row of grams per value; recipes saved before 11 December have no sugars, fibre or salt, and 0 is shown.
       const plain = (label, v, fmt, cls) => (v == null ? "" : '<div class="macro plain' + cls + '"><span>' + label + "</span><b>" + fmt(v) + " g</b></div>");
+      // Where the calories come from: one split bar, named in the legend under it (the screen reader reads the legend).
+      const split = L.calorieSplit(n);
+      const splitHTML = split
+        ? '<div class="split" aria-hidden="true">' + split.filter((x) => x[1] > 0).map((x) => '<i class="m-' + x[0] + '" style="flex-grow:' + x[1] + '"></i>').join("") + "</div>" +
+          '<p class="split-legend">' + split.map((x) => '<span><i class="m-' + x[0] + '"></i>' + SPLIT_NAMES[x[0]] + " " + x[1] + "%</span>").join("") + "</p>"
+        : "";
       nutri =
         '<section class="sec nutri"><h2>Per porzione <small>' + esc(NUTRI_LABEL[r.nutritionSource] || NUTRI_LABEL.stima) + "</small></h2>" +
         (n.kcal ? '<p class="kcal">' + fmtInt(n.kcal) + "<span>kcal</span></p>" : "") +
-        bar(parts[0]) + bar(parts[1]) + plain("di cui zuccheri", n.sugars, fmtInt, " sub") + bar(parts[2]) +
-        plain("Fibre", n.fiber, fmtInt, "") + plain("Sale", n.salt, fmtSalt, "") +
+        splitHTML + plain("Proteine", n.protein, fmtInt, "") + plain("Carboidrati", n.carbs, fmtInt, "") + plain("di cui zuccheri", n.sugars, fmtInt, " sub") +
+        plain("Grassi", n.fat, fmtInt, "") + plain("Fibre", n.fiber, fmtInt, "") + plain("Sale", n.salt, fmtSalt, "") +
         "</section>";
     }
     const made = new Date(r.createdAt || Date.now());
@@ -419,7 +422,6 @@
       nutri +
       (r.notes ? '<section class="sec"><h2 class="sec-t">Note</h2><p class="notes">' + esc(r.notes) + "</p></section>" : "") +
       '<p class="source">' + how + " il " + made.getDate() + " " + L.MONTHS[made.getMonth()] + " " + made.getFullYear() + ".</p></div></article>";
-    for (const bar of $$(".bar i[data-w]", view)) bar.style.width = bar.dataset.w + "%";
     wirePhotos(view);
   }
 
