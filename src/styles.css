@@ -251,6 +251,13 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 .weekbar strong{font-family:var(--display);font-size:20px;white-space:nowrap}
 .weekbar .mid{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}
 .today-btn{min-height:34px;padding:4px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);font-weight:600;font-size:14px}
+.week-all{display:inline-flex;align-items:center;color:var(--ink);text-decoration:none}
+.week-h{display:flex;justify-content:flex-end;padding-top:14px}
+.wday{padding:14px 0;border-bottom:1px solid var(--line)}
+.wday h2{margin:0 0 6px;font-size:18px}
+.wmeal{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:8px;padding:3px 0}
+.wmeal b{color:var(--yellow)}
+.wmeal p{margin:0}
 .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;padding-block:8px}
 .day{display:grid;justify-items:center;gap:1px;padding:8px 0 6px;border-radius:14px;border:1.5px solid var(--line);background:var(--bg);min-height:64px}
 .day b{font-family:var(--display);font-size:20px;line-height:1.1}

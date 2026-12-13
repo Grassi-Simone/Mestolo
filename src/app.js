@@ -169,7 +169,7 @@
     if ((m = h.match(/^cucina-([a-z0-9]+)$/i))) return ["cucina", m[1]];
     if (h === "nuova") return ["modifica", ""];
     if ((m = h.match(/^autore-([a-z0-9-]+)$/i))) return ["autore", m[1].toLowerCase()];
-    if (["ricette", "autori", "importa", "piano", "spesa", "impostazioni"].includes(h)) return [h, ""];
+    if (["ricette", "autori", "importa", "piano", "spesa", "impostazioni", "settimana"].includes(h)) return [h, ""];
     return ["ricette", ""];
   }
   function go(h) {
@@ -184,7 +184,7 @@
     state.param = p;
     if (r === "cucina") wakeOn();
     else if (was === "cucina") wakeOff();
-    const tab = r === "ricetta" || r === "modifica" || r === "cucina" ? "ricette" : r === "autore" ? "autori" : r;
+    const tab = r === "ricetta" || r === "modifica" || r === "cucina" ? "ricette" : r === "autore" ? "autori" : r === "settimana" ? "piano" : r;
     document.body.dataset.sec = tab;
     document.body.dataset.route = r;
     paintBars();
@@ -218,6 +218,7 @@
     else if (r === "importa") mountImport();
     else if (r === "impostazioni") mountSettings();
     else if (r === "piano") mountPlan();
+    else if (r === "settimana") mountWeek();
     else if (r === "spesa") mountGrocery();
     else if (r === "autori") mountAuthors();
     else if (r === "autore") renderAuthor();
@@ -229,6 +230,7 @@
     else if (r === "cucina") renderCook();
     else if (r === "modifica" && !editor.mounted) mountEditor();
     else if (r === "piano") renderPlan();
+    else if (r === "settimana") renderWeek();
     else if (r === "spesa") renderGrocery();
     else if (r === "autori") renderAuthors();
     else if (r === "autore") renderAuthor();
@@ -1239,6 +1241,7 @@
       '<div class="weekbar"><button class="icon-btn" data-act="' + prefix + '-prev" aria-label="Settimana precedente">' + icon("left") + "</button>" +
       '<div class="mid"><strong>' + esc(L.weekLabel(week)) + "</strong>" +
       (prefix === "week" && week !== cur ? '<button class="today-btn" data-act="week-today">Questa settimana</button>' : "") +
+      (prefix === "week" ? '<a class="today-btn week-all" href="#settimana">Tutta la settimana</a>' : "") +
       '</div><button class="icon-btn" data-act="' + prefix + '-next" aria-label="Settimana successiva">' + icon("right") + "</button></div>"
     );
   }
@@ -1253,6 +1256,38 @@
       .join("");
   }
 
+  // The whole week shown in the plan on one page, to look at all of it or to print it.
+  function mountWeek() {
+    view.innerHTML =
+      '<div class="week-page"><header class="band"><div class="wrap"><h1>Settimana ' + esc(L.weekLabel(state.week)) + "</h1></div></header>" +
+      '<div class="wrap"><div class="week-h"><button type="button" class="btn outline" data-act="week-print">' + icon("print") + "Stampa o PDF</button></div>" +
+      '<div id="week"></div></div></div>';
+    renderWeek();
+  }
+  function renderWeek() {
+    const box = $("#week");
+    if (!box) return;
+    const dish = (it) => {
+      const r = rec(it.recipeId);
+      return r ? esc(r.title) + " · " + esc(it.servings) : "Ricetta eliminata";
+    };
+    box.innerHTML =
+      '<div class="week-list">' +
+      L.weekDays(state.week)
+        .map((d) => {
+          const items = state.plan.filter((i) => i.day === d);
+          const meals = L.MEALS.map((m) => [m, items.filter((i) => i.meal === m.key)]).filter((x) => x[1].length);
+          return (
+            '<section class="wday"><h2>' + esc(cap(L.dayLabel(d).long)) + "</h2>" +
+            (meals.length
+              ? meals.map(([m, list]) => '<div class="wmeal"><b>' + m.label + "</b><div>" + list.map((it) => "<p>" + dish(it) + "</p>").join("") + "</div></div>").join("")
+              : '<p class="hint">Niente in programma.</p>') +
+            "</section>"
+          );
+        })
+        .join("") +
+      "</div>";
+  }
   function mountPlan() {
     view.innerHTML = '<header class="band"><div class="wrap"><h1>Piano della settimana</h1></div></header><div class="wrap"><div id="plan"></div></div>';
     renderPlan();

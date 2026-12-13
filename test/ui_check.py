@@ -1191,6 +1191,32 @@ def task_sposta(browser):
 TASKS["sposta"] = task_sposta
 
 
+def task_settimana(browser):
+    page = open_page(browser, hash_="#piano")
+    expect(page.locator("#plan .day")).to_have_count(7, timeout=5000)
+    page.click(".week-all")
+    expect(page).to_have_url(re.compile(r"#settimana$"))
+    expect(page.locator(".week-page h1")).to_have_text(re.compile(r"^Settimana "))
+    expect(page.locator("#tabs a.on")).to_have_attribute("data-tab", "piano")
+    days = page.locator(".week-list .wday")
+    expect(days).to_have_count(7)
+    expect(days.nth(0)).to_contain_text("Cena")
+    expect(days.nth(0)).to_contain_text("Spaghetti alla carbonara · 2")
+    expect(days.nth(1)).to_contain_text("Porridge alla cannella · 2")
+    expect(days.nth(1)).to_contain_text("Pasta e ceci · 2")
+    expect(days.nth(2)).to_contain_text("Ricetta eliminata")
+    expect(days.nth(4)).to_contain_text("Niente in programma")
+    shot(page, "settimana")
+    page.context.close()
+    ro = open_page(browser, hash_="#settimana", opts={"readOnly": True})
+    expect(ro.locator(".week-list .wday")).to_have_count(7, timeout=5000)
+    expect(ro.locator("[data-act='week-print']")).to_have_count(1)
+    ro.context.close()
+
+
+TASKS["settimana"] = task_settimana
+
+
 def main():
     wanted = sys.argv[1:] or list(TASKS)
     with sync_playwright() as p:
