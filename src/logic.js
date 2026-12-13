@@ -593,6 +593,14 @@
     return out;
   }
 
+  // A planned dish moved to another day and meal of the same week goes after the dishes already there.
+  // The list given never changes; an unknown id, or the same day and meal, gives that same list back.
+  function moveItem(items, id, day, meal) {
+    const i = items.findIndex((x) => x && x.id === id);
+    if (i < 0 || (items[i].day === day && items[i].meal === meal)) return items;
+    return items.filter((_, j) => j !== i).concat([Object.assign({}, items[i], { day: day, meal: meal })]);
+  }
+
   // Where a serving's calories come from: protein, carbs and fat at 4, 4 and 9 kcal per gram, as whole
   // percents that add up to 100 (the points left by rounding down go to the largest remainders).
   // Only the values the recipe has; null when they give no calories at all.
@@ -821,7 +829,7 @@
     COURSES, AISLES, MEALS, normalizeRecipe, parseIngredientLine,
     dateKey, parseKey, addDays, mondayOf, weekDays, weekLabel, dayLabel, MONTHS,
     buildGrocery, groceryLine, groceryText, dayKcal, ingredientKey, groupIngredients,
-    authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition, dayNutrition, calorieSplit, readyRecipe, stepIngredients, DOSE_SEP, markTimes, freshCook, COOK_TTL, normRating, SORTS, sortRecipes,
+    authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition, dayNutrition, calorieSplit, moveItem, readyRecipe, stepIngredients, DOSE_SEP, markTimes, freshCook, COOK_TTL, normRating, SORTS, sortRecipes,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MestoloLogic = api;

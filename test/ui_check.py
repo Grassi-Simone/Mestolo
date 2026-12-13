@@ -1151,6 +1151,46 @@ def task_piano_porzioni(browser):
 TASKS["piano-porzioni"] = task_piano_porzioni
 
 
+def task_sposta(browser):
+    page = open_page(browser, hash_="#piano")
+    days = page.locator("#plan .day")
+    expect(days).to_have_count(7, timeout=5000)
+    days.nth(0).click()
+    item = page.locator(".meal[data-meal='cena'] .pitem", has_text="Spaghetti alla carbonara")
+    item.locator("[data-act='plan-move']").click()
+    sheet = page.locator("#sheet")
+    expect(sheet).to_contain_text("Spaghetti alla carbonara")
+    tuesday = sheet.locator("[data-act='mv-day']").nth(1)
+    tuesday_key = tuesday.get_attribute("data-day")
+    tuesday.click()
+    sheet.locator("[data-act='mv-meal'][data-meal='pranzo']").click()
+    confirm = sheet.locator("[data-act='move-confirm']")
+    expect(confirm).to_have_text(re.compile(r"Sposta a martedì .*, pranzo"))
+    shot(page, "sposta-foglio")
+    confirm.click()
+    expect(page.locator("#toast")).to_contain_text("Spostato a martedì")
+    expect(page.locator(".meal[data-meal='cena'] .pitem", has_text="Spaghetti alla carbonara")).to_have_count(0)
+    days.nth(1).click()
+    expect(page.locator(".meal[data-meal='pranzo'] .pitem a")).to_have_text(["Pasta e ceci", "Spaghetti alla carbonara"])
+    p1 = [i for i in stored_plan(page)["items"] if i["id"] == "p1"][0]
+    assert p1["day"] == tuesday_key and p1["meal"] == "pranzo", p1
+    # a deleted recipe can only be removed
+    days.nth(2).click()
+    gone = page.locator(".pitem", has_text="Ricetta eliminata")
+    expect(gone).to_have_count(1)
+    expect(gone.locator("[data-act='plan-move']")).to_have_count(0)
+    page.context.close()
+    ro = open_page(browser, hash_="#piano", opts={"readOnly": True})
+    expect(ro.locator("#plan .day")).to_have_count(7, timeout=5000)
+    ro.locator("#plan .day").nth(0).click()
+    expect(ro.locator(".pitem", has_text="Spaghetti alla carbonara")).to_have_count(1)
+    expect(ro.locator("[data-act='plan-move']")).to_have_count(0)
+    ro.context.close()
+
+
+TASKS["sposta"] = task_sposta
+
+
 def main():
     wanted = sys.argv[1:] or list(TASKS)
     with sync_playwright() as p:

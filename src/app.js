@@ -1306,7 +1306,45 @@
       ? '<div class="stepper" role="group" aria-label="Porzioni"><button type="button" data-act="plan-minus" data-id="' + id + '" aria-label="Meno porzioni">' + icon("minus", "sm") +
         "</button><output>" + esc(it.servings) + '</output><button type="button" data-act="plan-plus" data-id="' + id + '" aria-label="Più porzioni">' + icon("plus", "sm") + "</button></div>"
       : '<span class="hint">' + esc(it.servings) + " porz.</span>";
-    return '<div class="pitem">' + picHTML(r) + '<a href="#r-' + esc(r.id) + '" data-act="plan-open" data-id="' + id + '">' + esc(r.title) + "</a>" + ctl + del + "</div>";
+    // «Sposta» sits under the title, so the row keeps its columns on a narrow phone.
+    const move = w ? '<button type="button" class="mini-move" data-act="plan-move" data-id="' + id + '">Sposta</button>' : "";
+    return (
+      '<div class="pitem">' + picHTML(r) + '<div class="pname"><a href="#r-' + esc(r.id) + '" data-act="plan-open" data-id="' + id + '">' + esc(r.title) + "</a>" + move + "</div>" +
+      ctl + del + "</div>"
+    );
+  }
+
+  // Moving a dish: the days of the week shown and the four meals, like «Aggiungi al piano».
+  let moveSheet = null;
+  function openMoveSheet(id) {
+    const it = state.plan.find((x) => x.id === id);
+    const r = it && rec(it.recipeId);
+    if (!it || !r || !state.can.write) return;
+    moveSheet = { id: it.id, title: r.title, day: it.day, meal: it.meal };
+    openSheet("", drawMoveSheet);
+  }
+  function drawMoveSheet() {
+    const s = moveSheet;
+    const panel = $("#sheet .panel");
+    if (!s || !panel) return;
+    panel.innerHTML =
+      '<div class="sheet-h"><h2>Sposta</h2><button type="button" class="icon-btn" data-act="close-sheet" aria-label="Chiudi">' + icon("x") + "</button></div>" +
+      '<p class="hint">' + esc(s.title) + "</p>" +
+      '<div class="days sheet-days">' + daysHTML(state.week, s.day, "mv-day") + "</div>" +
+      '<div class="meals">' +
+      L.MEALS.map((m) => '<button type="button" data-act="mv-meal" data-meal="' + m.key + '" class="' + (m.key === s.meal ? "on" : "") + '" aria-pressed="' + (m.key === s.meal) + '">' + m.label + "</button>").join("") +
+      "</div>" +
+      '<button type="button" class="btn plan-fill wide" data-act="move-confirm">' + icon("check") + "Sposta a " + esc(L.dayLabel(s.day).long) + ", " + esc(mealLabel(s.meal).toLowerCase()) + "</button>";
+  }
+  function confirmMove() {
+    const s = moveSheet;
+    moveSheet = null;
+    closeSheet();
+    if (!s) return;
+    const next = L.moveItem(state.plan, s.id, s.day, s.meal);
+    if (next === state.plan) return;
+    savePlan(next);
+    toast("Spostato a " + L.dayLabel(s.day).long + ", " + mealLabel(s.meal).toLowerCase());
   }
 
   function savePlan(items) {
@@ -1650,6 +1688,18 @@
       addSheet.day = b.dataset.day;
       drawAddPlan();
     },
+    "plan-move": (b) => openMoveSheet(b.dataset.id),
+    "mv-day": (b) => {
+      if (!moveSheet) return;
+      moveSheet.day = b.dataset.day;
+      drawMoveSheet();
+    },
+    "mv-meal": (b) => {
+      if (!moveSheet) return;
+      moveSheet.meal = b.dataset.meal;
+      drawMoveSheet();
+    },
+    "move-confirm": () => confirmMove(),
     "sh-meal": (b) => {
       addSheet.meal = b.dataset.meal;
       drawAddPlan();
