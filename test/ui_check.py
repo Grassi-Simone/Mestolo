@@ -1292,11 +1292,13 @@ TASKS["stampa"] = task_stampa
 
 
 def check_week_bar(page, bar, pills):
-    """The date on its own line, then every pill under it, one above the other, centred, on one line each."""
+    """The date on its own line, then every pill under it, one above the other, centred, on one line each,
+    and the arrows halfway down that block, as in Simone's screenshot of the week 22-28 Feb."""
     g = page.evaluate("""([bar, pills]) => {
       const box = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
       const b = document.querySelector(bar);
-      return { bar: box(b), label: box(b.querySelector('strong')), pills: pills.map((s) => box(document.querySelector(s))) };
+      return { bar: box(b), label: box(b.querySelector('strong')), prev: box(b.querySelector('[data-act$="-prev"]')),
+               pills: pills.map((s) => box(document.querySelector(s))) };
     }""", [bar, pills])
     mid = (g["bar"][0] + g["bar"][2]) / 2
     above = g["label"][3]
@@ -1305,6 +1307,8 @@ def check_week_bar(page, bar, pills):
         assert abs((left + right) / 2 - mid) < 1.5, ("pill off centre", g)
         assert bottom - top < 48, ("pill text on two lines", g)
         above = bottom
+    arrow = (g["prev"][1] + g["prev"][3]) / 2
+    assert abs(arrow - (g["label"][1] + above) / 2) < 2, ("arrows not halfway down the dates and pills", g)
 
 
 def task_barra_settimana(browser):
