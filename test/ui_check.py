@@ -1217,6 +1217,60 @@ def task_settimana(browser):
 TASKS["settimana"] = task_settimana
 
 
+def task_stampa(browser):
+    stub = "window.print = () => { window.__printed = (window.__printed || 0) + 1; };"
+    page = open_page(browser, hash_="#settimana", init=stub)
+    expect(page.locator(".week-list .wday")).to_have_count(7, timeout=5000)
+    page.click("[data-act='week-print']")
+    assert page.evaluate("window.__printed") == 1
+    assert page.evaluate("document.title") == "Mestolo – Settimana " + page.evaluate("document.querySelector('.week-page h1').textContent.replace(/^Settimana /, '')")
+    page.emulate_media(media="print")
+    expect(page.locator(".week-table")).to_be_visible()
+    expect(page.locator(".week-list")).to_be_hidden()
+    expect(page.locator("#tabs")).to_be_hidden()
+    expect(page.locator("[data-act='week-print']")).to_be_hidden()
+    rows = page.locator(".week-table tbody tr")
+    expect(rows).to_have_count(7)
+    expect(rows.nth(0).locator("td").nth(3)).to_contain_text("Spaghetti alla carbonara (2)")
+    expect(rows.nth(2)).to_contain_text("Ricetta eliminata")
+    # The app font draws "(2)" as one circled glyph when its ligatures are on: the servings must print as written.
+    widths = page.evaluate("""() => {
+      const t = document.querySelector('.week-table tbody tr td:nth-of-type(4) div').firstChild;
+      const i = t.data.lastIndexOf('(');
+      const r = document.createRange(); r.setStart(t, i); r.setEnd(t, t.data.length);
+      const cs = getComputedStyle(t.parentElement);
+      let parts = 0;
+      for (const ch of t.data.slice(i)) {
+        const s = document.createElement('span');
+        s.style.cssText = 'position:absolute;white-space:pre';
+        for (const k of ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle']) s.style[k] = cs[k];
+        s.textContent = ch;
+        document.body.appendChild(s); parts += s.getBoundingClientRect().width; s.remove();
+      }
+      return [r.getBoundingClientRect().width, parts];
+    }""")
+    assert abs(widths[0] - widths[1]) < 1, widths
+    pdf = page.pdf(prefer_css_page_size=True, print_background=True)
+    (SHOTS / "settimana.pdf").write_bytes(pdf)
+    assert pdf.count(b"/Type /Page") - pdf.count(b"/Type /Pages") == 1
+    page.context.close()
+    # dark phone: still black on white; a very full week breaks between days, never inside one
+    full = open_page(browser, hash_="#settimana", opts={"fullWeek": 2})
+    full.emulate_media(media="print", color_scheme="dark")
+    expect(full.locator(".week-table tbody tr")).to_have_count(7, timeout=5000)
+    expect(full.locator(".week-table td div")).to_have_count(56, timeout=5000)
+    assert full.evaluate("getComputedStyle(document.querySelector('.week-table')).color") == "rgb(0, 0, 0)"
+    assert full.evaluate("getComputedStyle(document.body).backgroundColor") in ("rgb(255, 255, 255)", "rgba(0, 0, 0, 0)")
+    assert full.evaluate("getComputedStyle(document.querySelector('.week-table tbody tr')).breakInside") == "avoid"
+    pdf = full.pdf(prefer_css_page_size=True, print_background=True)
+    (SHOTS / "settimana-piena.pdf").write_bytes(pdf)
+    assert pdf.count(b"/Type /Page") - pdf.count(b"/Type /Pages") <= 2
+    full.context.close()
+
+
+TASKS["stampa"] = task_stampa
+
+
 def main():
     wanted = sys.argv[1:] or list(TASKS)
     with sync_playwright() as p:

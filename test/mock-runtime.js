@@ -163,6 +163,16 @@
         { id: "p4", day: day(2), meal: "cena", recipeId: "rgone", servings: 2 },
       ],
     });
+    // A very full week for a single check: {fullWeek: n} puts n dishes in every meal of every day.
+    if (opts.fullWeek) {
+      const ids = ["rcarbonara1", "rceci2", "rtorta3", "rporridge4"];
+      const items = [];
+      for (let d = 0; d < 7; d++)
+        for (const meal of ["colazione", "pranzo", "spuntino", "cena"])
+          for (let k = 0; k < opts.fullWeek; k++)
+            items.push({ id: "f" + d + meal + k, day: day(d), meal: meal, recipeId: ids[items.length % ids.length], servings: 2 });
+      store.set("piani/" + key(mon), { items: items });
+    }
   }
 
   // Extra recipes for a single check: {extra: {id: recipe}}.

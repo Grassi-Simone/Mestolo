@@ -1257,6 +1257,7 @@
   }
 
   // The whole week shown in the plan on one page, to look at all of it or to print it.
+  const appTitle = document.title;
   function mountWeek() {
     view.innerHTML =
       '<div class="week-page"><header class="band"><div class="wrap"><h1>Settimana ' + esc(L.weekLabel(state.week)) + "</h1></div></header>" +
@@ -1267,26 +1268,45 @@
   function renderWeek() {
     const box = $("#week");
     if (!box) return;
-    const dish = (it) => {
+    const dish = (it, a, b) => {
       const r = rec(it.recipeId);
-      return r ? esc(r.title) + " · " + esc(it.servings) : "Ricetta eliminata";
+      return r ? esc(r.title) + a + esc(it.servings) + b : "Ricetta eliminata";
     };
+    const days = L.weekDays(state.week);
+    // Printed instead of the list: days in the rows, meals in the columns.
+    const table =
+      '<table class="week-table"><thead><tr><th scope="col">Giorno</th>' +
+      L.MEALS.map((m) => '<th scope="col">' + m.label + "</th>").join("") +
+      "</tr></thead><tbody>" +
+      days
+        .map((d) => {
+          const items = state.plan.filter((i) => i.day === d);
+          const l = L.dayLabel(d);
+          return (
+            '<tr><th scope="row">' + l.dow + " " + l.num + "</th>" +
+            L.MEALS.map((m) => "<td>" + items.filter((i) => i.meal === m.key).map((it) => "<div>" + dish(it, " (", ")") + "</div>").join("") + "</td>").join("") +
+            "</tr>"
+          );
+        })
+        .join("") +
+      "</tbody></table>";
     box.innerHTML =
       '<div class="week-list">' +
-      L.weekDays(state.week)
+      days
         .map((d) => {
           const items = state.plan.filter((i) => i.day === d);
           const meals = L.MEALS.map((m) => [m, items.filter((i) => i.meal === m.key)]).filter((x) => x[1].length);
           return (
             '<section class="wday"><h2>' + esc(cap(L.dayLabel(d).long)) + "</h2>" +
             (meals.length
-              ? meals.map(([m, list]) => '<div class="wmeal"><b>' + m.label + "</b><div>" + list.map((it) => "<p>" + dish(it) + "</p>").join("") + "</div></div>").join("")
+              ? meals.map(([m, list]) => '<div class="wmeal"><b>' + m.label + "</b><div>" + list.map((it) => "<p>" + dish(it, " · ", "") + "</p>").join("") + "</div></div>").join("")
               : '<p class="hint">Niente in programma.</p>') +
             "</section>"
           );
         })
         .join("") +
-      "</div>";
+      "</div>" +
+      table;
   }
   function mountPlan() {
     view.innerHTML = '<header class="band"><div class="wrap"><h1>Piano della settimana</h1></div></header><div class="wrap"><div id="plan"></div></div>';
@@ -1688,6 +1708,12 @@
     },
     "week-prev": () => changeWeek(L.addDays(state.week, -7)),
     "week-next": () => changeWeek(L.addDays(state.week, 7)),
+    "week-print": () => {
+      // The PDF saved from the print dialog takes its name from the title.
+      document.title = "Mestolo – Settimana " + L.weekLabel(state.week);
+      window.addEventListener("afterprint", () => (document.title = appTitle), { once: true });
+      window.print();
+    },
     "week-today": () => {
       changeWeek(L.mondayOf(new Date()));
       state.day = L.dateKey(new Date());
