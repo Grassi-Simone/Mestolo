@@ -163,14 +163,19 @@
         { id: "p4", day: day(2), meal: "cena", recipeId: "rgone", servings: 2 },
       ],
     });
-    // A very full week for a single check: {fullWeek: n} puts n dishes in every meal of every day.
+    // A very full week for a single check: {fullWeek: n} puts n dishes with long titles in every meal of every day.
+    // Each day has its own recipe, "Prova<day> …", served to <day + 1> people: every piece of a dish split
+    // across two printed pages carries one of the two marks, so a page shows which days it holds.
     if (opts.fullWeek) {
-      const ids = ["rcarbonara1", "rceci2", "rtorta3", "rporridge4"];
       const items = [];
-      for (let d = 0; d < 7; d++)
+      for (let d = 0; d < 7; d++) {
+        R("fw" + d, {
+          title: "Prova" + d + " vellutata di zucca con crostini di pane, semi tostati e olio al rosmarino",
+          course: "Primo", servings: 2, prepMin: 15, cookMin: 30, ingredients: [], steps: [],
+        });
         for (const meal of ["colazione", "pranzo", "spuntino", "cena"])
-          for (let k = 0; k < opts.fullWeek; k++)
-            items.push({ id: "f" + d + meal + k, day: day(d), meal: meal, recipeId: ids[items.length % ids.length], servings: 2 });
+          for (let k = 0; k < opts.fullWeek; k++) items.push({ id: "f" + d + meal + k, day: day(d), meal: meal, recipeId: "fw" + d, servings: d + 1 });
+      }
       store.set("piani/" + key(mon), { items: items });
     }
   }

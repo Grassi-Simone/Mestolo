@@ -1235,13 +1235,14 @@
   const mealLabel = (k) => (L.MEALS.find((m) => m.key === k) || L.MEALS[3]).label;
   const byIdObj = () => Object.fromEntries(state.recipes);
 
-  function weekBarHTML(week, prefix) {
+  // withAll: the Piano's bar also links to the whole week on one page.
+  function weekBarHTML(week, prefix, withAll) {
     const cur = L.mondayOf(new Date());
     return (
       '<div class="weekbar"><button class="icon-btn" data-act="' + prefix + '-prev" aria-label="Settimana precedente">' + icon("left") + "</button>" +
       '<div class="mid"><strong>' + esc(L.weekLabel(week)) + "</strong>" +
       (prefix === "week" && week !== cur ? '<button class="today-btn" data-act="week-today">Questa settimana</button>' : "") +
-      (prefix === "week" ? '<a class="today-btn week-all" href="#settimana">Tutta la settimana</a>' : "") +
+      (withAll ? '<a class="today-btn week-all" href="#settimana">Tutta la settimana</a>' : "") +
       '</div><button class="icon-btn" data-act="' + prefix + '-next" aria-label="Settimana successiva">' + icon("right") + "</button></div>"
     );
   }
@@ -1322,7 +1323,7 @@
     const by = byIdObj();
     const kcal = L.dayKcal(dayItems, by);
     box.innerHTML =
-      weekBarHTML(state.week, "week") +
+      weekBarHTML(state.week, "week", true) +
       '<div class="days">' + daysHTML(state.week, state.day, "day", new Set(state.plan.map((i) => i.day))) + "</div>" +
       '<div class="day-h"><h2>' + esc(cap(L.dayLabel(state.day).long)) + "</h2>" +
       (kcal ? '<p class="day-k">circa <b>' + fmtInt(kcal) + "</b> kcal a persona, stima</p>" : "") + dayValuesHTML(L.dayNutrition(dayItems, by)) + "</div>" +

@@ -3,6 +3,7 @@
 Usage: python3 test/ui_check.py [task ...]   (default: every task)
 Screenshots go to test/shots/.
 """
+import io
 import json
 import pathlib
 import re
@@ -1207,6 +1208,10 @@ def task_settimana(browser):
     expect(days.nth(2)).to_contain_text("Ricetta eliminata")
     expect(days.nth(4)).to_contain_text("Niente in programma")
     shot(page, "settimana")
+    # the link belongs to the Piano: the Lista della spesa has the same week bar without it
+    page.goto(URL + "#spesa")
+    expect(page.locator("#gweek .weekbar")).to_have_count(1, timeout=5000)
+    expect(page.locator("#gweek .week-all")).to_have_count(0)
     page.context.close()
     ro = open_page(browser, hash_="#settimana", opts={"readOnly": True})
     expect(ro.locator(".week-list .wday")).to_have_count(7, timeout=5000)
@@ -1264,7 +1269,17 @@ def task_stampa(browser):
     assert full.evaluate("getComputedStyle(document.querySelector('.week-table tbody tr')).breakInside") == "avoid"
     pdf = full.pdf(prefer_css_page_size=True, print_background=True)
     (SHOTS / "settimana-piena.pdf").write_bytes(pdf)
-    assert pdf.count(b"/Type /Page") - pdf.count(b"/Type /Pages") <= 2
+    # Two pages, and every day whole on one of them: its label and every line of its dishes on the same page.
+    # A dish's first line has "Prova<d>", its last line the servings "(<d + 1>)" (see fullWeek in mock-runtime.js).
+    from pypdf import PdfReader
+
+    pages = [p.extract_text() for p in PdfReader(io.BytesIO(pdf)).pages]
+    assert len(pages) == 2, len(pages)
+    labels = full.evaluate("[...document.querySelectorAll('.week-table tbody th')].map((t) => t.textContent)")
+    for d, label in enumerate(labels):
+        dishes = [n for n, text in enumerate(pages) if re.search(r"\bProva%d\b|\(%d\)" % (d, d + 1), text)]
+        heads = [n for n, text in enumerate(pages) if re.search(r"(?m)^" + re.escape(label) + r"\b", text)]
+        assert len(dishes) == 1 and dishes == heads, (label, dishes, heads)
     full.context.close()
 
 
