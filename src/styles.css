@@ -247,9 +247,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 .imp-err{color:var(--tomato);font-weight:600}
 
 /* plan */
-.weekbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-block:12px 6px}
-.weekbar strong{font-family:var(--display);font-size:20px;white-space:nowrap}
-.weekbar .mid{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}
+.weekbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;padding-block:12px 6px}
+.weekbar strong{font-family:var(--display);font-size:20px;white-space:nowrap;text-align:center}
+.week-links{grid-column:1/-1;display:grid;grid-template-columns:max-content;justify-content:center;gap:8px}
+.week-links .today-btn{display:flex;align-items:center;justify-content:center}
 .today-btn{min-height:34px;padding:4px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);font-weight:600;font-size:14px}
 .week-all{display:inline-flex;align-items:center;color:var(--ink);text-decoration:none}
 .week-h{display:flex;justify-content:flex-end;padding-top:14px}
@@ -413,7 +414,7 @@ body[data-route=cucina] #appbar,body[data-route=cucina] #tabs{display:none}
 .sort-row::-webkit-scrollbar{display:none}
 .sort-row span{flex:none;font-weight:600;font-size:15px;color:var(--muted)}
 .sort-row .chip{min-height:34px;padding:4px 12px;font-size:14px}
-@page{size:A4 landscape;margin:12mm}
+@page{margin:12mm}
 @media print{
 :root{color-scheme:light!important}
 html,body{background:#fff!important;color:#000!important}

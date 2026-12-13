@@ -1236,14 +1236,18 @@
   const byIdObj = () => Object.fromEntries(state.recipes);
 
   // withAll: the Piano's bar also links to the whole week on one page.
+  // The dates sit between the arrows; the pills go under them, one above the other.
   function weekBarHTML(week, prefix, withAll) {
     const cur = L.mondayOf(new Date());
+    const links =
+      (prefix === "week" && week !== cur ? '<button class="today-btn" data-act="week-today">Torna alla settimana in corso</button>' : "") +
+      (withAll ? '<a class="today-btn week-all" href="#settimana">Riepilogo settimanale</a>' : "");
     return (
       '<div class="weekbar"><button class="icon-btn" data-act="' + prefix + '-prev" aria-label="Settimana precedente">' + icon("left") + "</button>" +
-      '<div class="mid"><strong>' + esc(L.weekLabel(week)) + "</strong>" +
-      (prefix === "week" && week !== cur ? '<button class="today-btn" data-act="week-today">Questa settimana</button>' : "") +
-      (withAll ? '<a class="today-btn week-all" href="#settimana">Tutta la settimana</a>' : "") +
-      '</div><button class="icon-btn" data-act="' + prefix + '-next" aria-label="Settimana successiva">' + icon("right") + "</button></div>"
+      "<strong>" + esc(L.weekLabel(week)) + "</strong>" +
+      '<button class="icon-btn" data-act="' + prefix + '-next" aria-label="Settimana successiva">' + icon("right") + "</button>" +
+      (links ? '<div class="week-links">' + links + "</div>" : "") +
+      "</div>"
     );
   }
   function daysHTML(week, selected, act, marks) {

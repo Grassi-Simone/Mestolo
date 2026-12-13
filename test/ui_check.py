@@ -1255,9 +1255,16 @@ def task_stampa(browser):
       return [r.getBoundingClientRect().width, parts];
     }""")
     assert abs(widths[0] - widths[1]) < 1, widths
-    pdf = page.pdf(prefer_css_page_size=True, print_background=True)
-    (SHOTS / "settimana.pdf").write_bytes(pdf)
-    assert pdf.count(b"/Type /Page") - pdf.count(b"/Type /Pages") == 1
+    # Android prints on the sheet chosen in its dialog, A4 upright unless it is turned: the table follows the sheet.
+    from pypdf import PdfReader
+
+    for landscape in (False, True):
+        pdf = page.pdf(format="A4", landscape=landscape, print_background=True)
+        (SHOTS / ("settimana-orizzontale.pdf" if landscape else "settimana.pdf")).write_bytes(pdf)
+        sheets = PdfReader(io.BytesIO(pdf)).pages
+        assert len(sheets) == 1, (landscape, len(sheets))
+        box = sheets[0].mediabox
+        assert (box.width > box.height) == landscape, ("the sheet is not the one asked for", landscape, box)
     page.context.close()
     # dark phone: still black on white; a very full week breaks between days, never inside one
     full = open_page(browser, hash_="#settimana", opts={"fullWeek": 2})
@@ -1267,14 +1274,12 @@ def task_stampa(browser):
     assert full.evaluate("getComputedStyle(document.querySelector('.week-table')).color") == "rgb(0, 0, 0)"
     assert full.evaluate("getComputedStyle(document.body).backgroundColor") in ("rgb(255, 255, 255)", "rgba(0, 0, 0, 0)")
     assert full.evaluate("getComputedStyle(document.querySelector('.week-table tbody tr')).breakInside") == "avoid"
-    pdf = full.pdf(prefer_css_page_size=True, print_background=True)
+    pdf = full.pdf(format="A4", print_background=True)
     (SHOTS / "settimana-piena.pdf").write_bytes(pdf)
-    # Two pages, and every day whole on one of them: its label and every line of its dishes on the same page.
+    # More than one page, and every day whole on one of them: its label and every line of its dishes on the same page.
     # A dish's first line has "Prova<d>", its last line the servings "(<d + 1>)" (see fullWeek in mock-runtime.js).
-    from pypdf import PdfReader
-
     pages = [p.extract_text() for p in PdfReader(io.BytesIO(pdf)).pages]
-    assert len(pages) == 2, len(pages)
+    assert len(pages) >= 2, len(pages)
     labels = full.evaluate("[...document.querySelectorAll('.week-table tbody th')].map((t) => t.textContent)")
     for d, label in enumerate(labels):
         dishes = [n for n, text in enumerate(pages) if re.search(r"\bProva%d\b|\(%d\)" % (d, d + 1), text)]
@@ -1284,6 +1289,48 @@ def task_stampa(browser):
 
 
 TASKS["stampa"] = task_stampa
+
+
+def check_week_bar(page, bar, pills):
+    """The date on its own line, then every pill under it, one above the other, centred, on one line each."""
+    g = page.evaluate("""([bar, pills]) => {
+      const box = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+      const b = document.querySelector(bar);
+      return { bar: box(b), label: box(b.querySelector('strong')), pills: pills.map((s) => box(document.querySelector(s))) };
+    }""", [bar, pills])
+    mid = (g["bar"][0] + g["bar"][2]) / 2
+    above = g["label"][3]
+    for left, top, right, bottom in g["pills"]:
+        assert top >= above - 0.5, ("pill beside the date or the pill above", g)
+        assert abs((left + right) / 2 - mid) < 1.5, ("pill off centre", g)
+        assert bottom - top < 48, ("pill text on two lines", g)
+        above = bottom
+
+
+def task_barra_settimana(browser):
+    # Simone on 13 Dec: the pills go one above the other under the dates, whatever the width of the dates.
+    for w in (411, 360):
+        page = open_page(browser, w=w, hash_="#piano")
+        expect(page.locator(".weekbar .week-all")).to_have_count(1, timeout=5000)
+        expect(page.locator("[data-act='week-today']")).to_have_count(0)
+        check_week_bar(page, ".weekbar", [".week-all"])
+        for _ in range(8):
+            page.click("[data-act='week-next']")
+            expect(page.locator("[data-act='week-today']")).to_have_count(1)
+            check_week_bar(page, ".weekbar", ["[data-act='week-today']", ".week-all"])
+        expect(page.locator("[data-act='week-today']")).to_have_text("Torna alla settimana in corso")
+        expect(page.locator(".week-all")).to_have_text("Riepilogo settimanale")
+        page.evaluate("location.hash = '#spesa'")
+        expect(page.locator("#gweek [data-act='week-today']")).to_have_text("Torna alla settimana in corso", timeout=5000)
+        check_week_bar(page, "#gweek .weekbar", ["#gweek [data-act='week-today']"])
+        if w == 411:
+            page.evaluate("location.hash = '#piano'")
+            expect(page.locator(".weekbar .week-all")).to_have_count(1, timeout=5000)
+            shot(page, "barra-settimana")
+        page.context.close()
+
+
+TASKS["barra-settimana"] = task_barra_settimana
 
 
 def main():
