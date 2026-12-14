@@ -119,3 +119,28 @@ test("rejects bad addresses, site errors and non-HTML content", async () => {
     assert.equal((await worker.fetch(req("https://cdn.example/a.pdf", APP))).status, 415);
   });
 });
+
+test("never reads Instagram or Facebook, asked directly or through a redirect", async () => {
+  const asked = [];
+  const fake = async (url) => {
+    asked.push(url);
+    if (url === "https://www.example.it/vai") return new Response(null, { status: 302, headers: { location: "https://www.facebook.com/share/p/1AbC/" } });
+    if (url === "http://www.example.it/r") return new Response(null, { status: 301, headers: { location: "https://www.example.it/r" } });
+    return new Response(BLOG, { status: 200, headers: { "content-type": "text/html" } });
+  };
+  await withFetch(fake, async () => {
+    for (const u of ["https://www.instagram.com/reel/C1x/", "https://web.facebook.com/x", "https://fb.watch/abc/", "https://instagr.am/p/x"]) {
+      const res = await worker.fetch(req(u, APP));
+      const body = await res.json();
+      assert.equal(res.status, 403, u);
+      assert.equal(body.ok, false, u);
+    }
+    assert.deepEqual(asked, []);
+    const res = await worker.fetch(req("https://www.example.it/vai", APP));
+    assert.equal(res.status, 403);
+    assert.deepEqual(asked, ["https://www.example.it/vai"]);
+    const ok = await (await worker.fetch(req("http://www.example.it/r", APP))).json();
+    assert.equal(ok.ok, true);
+    assert.equal(ok.finalUrl, "https://www.example.it/r");
+  });
+});

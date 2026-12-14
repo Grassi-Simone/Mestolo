@@ -37,8 +37,23 @@
         text: item.text || "",
         url: item.url || "",
         files: files.map((f, n) => ({ n: n, name: f.name || "", type: f.type || "", size: f.size || 0 })),
+        state: item.state || null,
       };
-      await cache.put(metaUrl(item.id), new Response(JSON.stringify(meta), { headers: { "Content-Type": "application/json" } }));
+      await putMeta(cache, meta);
+    }
+
+    function putMeta(cache, meta) {
+      return cache.put(metaUrl(meta.id), new Response(JSON.stringify(meta), { headers: { "Content-Type": "application/json" } }));
+    }
+
+    // What the app says about the share after a try (an error, a choice), kept with it; null clears it.
+    async function setState(id, state) {
+      const cache = await open();
+      const hit = await cache.match(metaUrl(id));
+      if (!hit) return;
+      const meta = await hit.json();
+      meta.state = state || null;
+      await putMeta(cache, meta);
     }
 
     // Every share, oldest first, each file with its blob. A damaged entry is skipped, not fatal.
@@ -54,7 +69,7 @@
             const hit = await cache.match(fileUrl(meta.id, f.n));
             if (hit) files.push({ name: f.name, type: f.type, size: f.size, blob: await hit.blob() });
           }
-          out.push({ id: meta.id, at: meta.at, title: meta.title || "", text: meta.text || "", url: meta.url || "", files: files });
+          out.push({ id: meta.id, at: meta.at, title: meta.title || "", text: meta.text || "", url: meta.url || "", files: files, state: meta.state || null });
         } catch (e) {
           /* unreadable entry: left out of the list */
         }
@@ -66,7 +81,7 @@
       await drop(await open(), id);
     }
 
-    return { list: list, save: save, remove: remove };
+    return { list: list, save: save, remove: remove, setState: setState };
   }
 
   root.MestoloInbox = { create: create, CACHE: CACHE };

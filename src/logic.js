@@ -857,7 +857,7 @@
 
   const api = {
     normText, parseNum, canonUnit, formatQty, scaleQty, matchesSearch, newId, UNITS,
-    COURSES, AISLES, MEALS, normalizeRecipe, parseIngredientLine, tilePlan,
+    COURSES, AISLES, MEALS, normalizeRecipe, parseIngredientLine, tilePlan, webLink,
     dateKey, parseKey, addDays, mondayOf, weekDays, weekLabel, dayLabel, MONTHS,
     buildGrocery, groceryLine, groceryText, dayKcal, ingredientKey, groupIngredients,
     authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition, dayNutrition, calorieSplit, moveItem, readyRecipe, stepIngredients, DOSE_SEP, markTimes, freshCook, COOK_TTL, normRating, SORTS, sortRecipes,

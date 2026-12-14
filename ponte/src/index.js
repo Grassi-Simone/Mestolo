@@ -51,6 +51,16 @@ function decode(bytes, contentType) {
   }
 }
 
+// Instagram and Facebook posts are never read: Meta forbids collecting them with a program. The check
+// covers the address asked for and every redirect, before the page is requested.
+const META = ["instagram.com", "instagr.am", "facebook.com", "fb.com", "fb.me", "fb.watch"];
+const MAX_REDIRECTS = 5;
+const isMeta = (u) => {
+  const h = u.hostname.toLowerCase();
+  return META.some((d) => h === d || h.endsWith("." + d));
+};
+const META_REFUSED = "Instagram e Facebook non si leggono dal link";
+
 export default {
   async fetch(request) {
     const origin = request.headers.get("Origin") || "";
@@ -66,19 +76,36 @@ export default {
       return json({ ok: false, error: "indirizzo non valido" }, 400, cors);
     }
     if (target.protocol !== "https:" && target.protocol !== "http:") return json({ ok: false, error: "indirizzo non valido" }, 400, cors);
+    if (isMeta(target)) return json({ ok: false, error: META_REFUSED }, 403, cors);
     const t0 = Date.now();
+    const signal = AbortSignal.timeout(TIMEOUT_MS);
+    let url = target;
     let res;
-    try {
-      res = await fetch(target.toString(), {
-        headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml", "Accept-Language": "it-IT,it;q=0.9,en;q=0.5" },
-        redirect: "follow",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-    } catch (e) {
-      return json({ ok: false, ms: Date.now() - t0, error: "pagina non raggiungibile: " + (e && e.message ? e.message : e) }, 502, cors);
+    for (let hop = 0; ; hop++) {
+      try {
+        res = await fetch(url.toString(), {
+          headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml", "Accept-Language": "it-IT,it;q=0.9,en;q=0.5" },
+          redirect: "manual",
+          signal: signal,
+        });
+      } catch (e) {
+        return json({ ok: false, ms: Date.now() - t0, error: "pagina non raggiungibile: " + (e && e.message ? e.message : e) }, 502, cors);
+      }
+      const location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+      if (!location) break;
+      let next;
+      try {
+        next = new URL(location, url);
+      } catch (e) {
+        return json({ ok: false, ms: Date.now() - t0, error: "rimando non valido" }, 502, cors);
+      }
+      if (next.protocol !== "https:" && next.protocol !== "http:") return json({ ok: false, ms: Date.now() - t0, error: "rimando non valido" }, 502, cors);
+      if (isMeta(next)) return json({ ok: false, ms: Date.now() - t0, finalUrl: next.toString(), error: META_REFUSED }, 403, cors);
+      if (hop >= MAX_REDIRECTS) return json({ ok: false, ms: Date.now() - t0, error: "troppi rimandi" }, 502, cors);
+      url = next;
     }
     const ms = Date.now() - t0;
-    const finalUrl = res.url || target.toString();
+    const finalUrl = url.toString();
     if (!res.ok) return json({ ok: false, status: res.status, ms: ms, finalUrl: finalUrl, error: "il sito ha risposto " + res.status }, 502, cors);
     const type = res.headers.get("content-type") || "";
     if (!/html/i.test(type)) return json({ ok: false, status: res.status, ms: ms, finalUrl: finalUrl, error: "non è una pagina web (" + type + ")" }, 415, cors);

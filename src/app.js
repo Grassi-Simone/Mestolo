@@ -72,6 +72,7 @@
     if (!L.COURSES.includes(r.course)) r.course = "Altro";
     if (r.nutrition && typeof r.nutrition !== "object") r.nutrition = null;
     r.rating = L.normRating(r.rating);
+    r.link = L.webLink(r.link);
     return r;
   }
 
@@ -391,7 +392,7 @@
         "</section>";
     }
     const made = new Date(r.createdAt || Date.now());
-    const how = { testo: "Trascritta da testo", screenshot: "Trascritta da screenshot", "testo+screenshot": "Trascritta da testo e screenshot", claude: "Trascritta con Claude" }[r.source] || "Scritta a mano";
+    const how = { testo: "Trascritta da testo", screenshot: "Trascritta da screenshot", "testo+screenshot": "Trascritta da testo e screenshot", claude: "Trascritta con Claude", gemini: "Trascritta con Gemini" }[r.source] || "Scritta a mano";
     view.innerHTML =
       '<article class="detail"><div class="hero-wrap">' + picHTML(r, "hero") +
       '<div class="hero-bar"><button class="icon-btn" data-act="back" aria-label="Torna alle ricette">' + icon("back") + "</button>" +
@@ -1236,9 +1237,11 @@
   const MS = window.MestoloShare;
   const RULES = window.MestoloRules;
   const SAVED_MSG = "Ricetta salvata. Se qualcosa non torna, tocca Modifica.";
-  // items: what waits in the inbox, oldest first; states: what each one says (its work, its error);
-  // working: the one Gemini is on, ctl stops it; addTo: the share the picked files join.
-  const share = { items: [], loaded: false, loading: false, running: false, working: null, ctl: null, states: new Map(), addTo: null };
+  // items: what waits in the inbox, oldest first, each with the state of its last try, kept in the inbox
+  // (it.state: the message, whether it asked for more, whether to leave the video out); live: what the
+  // screen says while Gemini works on a share; working: that share, ctl stops it; addTo: the share the
+  // picked files join; urls: the thumbnails' addresses, per share.
+  const share = { items: [], loaded: false, loading: false, running: false, working: null, ctl: null, live: new Map(), addTo: null, urls: new Map() };
   const SHARE_TXT = {
     waitInstagram:
       "Da Instagram il link da solo non basta. Scarica il reel (Condividi, poi Scarica) e condividilo con Mestolo, oppure condividi gli screenshot della descrizione: si aggiungono qui.",
@@ -1269,8 +1272,13 @@
     failed: "La trascrizione non è riuscita. Riprova tra poco.",
   };
   // Errors that would stop the next shares the same way: the queue waits for «Trascrivi».
-  const SHARE_STOP = ["no_key", "bad_key", "bad_model", "rate_limited", "busy", "network", "offline", "read_only"];
+  const SHARE_STOP = ["no_key", "bad_key", "bad_model", "rate_limited", "busy", "network"];
   const SHARE_SETTINGS = ["no_key", "bad_key", "bad_model", "no_ponte"];
+  // Errors whose message asks for more: what is shared next without a link, within 30 minutes, joins the share.
+  const SHARE_MORE = ["video_too_big", "page_failed", "gemini_error", "no_content"];
+  const failedShare = (it) => !!(it.state && it.state.text);
+  // A share Gemini can work on now: it has what it needs, and it has not failed since its last «Trascrivi».
+  const runnable = (it) => !MS.needsMore(it) && !failedShare(it);
 
   // What the inbox holds once a link waiting for more has taken what came within 30 minutes after it.
   function mergeShares(list) {
@@ -1325,7 +1333,8 @@
     }
     share.items = items;
     share.loaded = true;
-    for (const id of Array.from(share.states.keys())) if (!items.some((x) => x.id === id)) share.states.delete(id);
+    for (const id of Array.from(share.live.keys())) if (!items.some((x) => x.id === id)) share.live.delete(id);
+    for (const id of Array.from(share.urls.keys())) if (!items.some((x) => x.id === id)) dropUrls(id);
     renderShares();
     runShares();
   }
@@ -1335,25 +1344,53 @@
     if (p.kind === "instagram") return "Instagram";
     if (p.kind === "facebook") return "Facebook";
     if (p.link) {
-      const host = new URL(p.link).hostname.replace(/^www\./, "");
-      return host === "share.google" ? "Google" : host;
+      let host = "";
+      try {
+        host = new URL(p.link).hostname.replace(/^www\./, "");
+      } catch (e) {
+        host = "";
+      }
+      if (host) return host === "share.google" ? "Google" : host;
     }
     return it.files.length ? "Galleria" : "Testo";
   }
+
+  function fileSize(n) {
+    return n < 1048576 ? Math.max(1, Math.round(n / 1024)) + " KB" : String(Math.round(n / 104857.6) / 10).replace(".", ",") + " MB";
+  }
+  function thumbUrl(id, blob) {
+    let urls = share.urls.get(id);
+    if (!urls) share.urls.set(id, (urls = new Map()));
+    if (!urls.has(blob)) urls.set(blob, URL.createObjectURL(blob));
+    return urls.get(blob);
+  }
+  function dropUrls(id) {
+    const urls = share.urls.get(id);
+    if (urls) for (const u of urls.values()) URL.revokeObjectURL(u);
+    share.urls.delete(id);
+  }
+
+  // What arrived: the words (or the title, or the link), the images in small, each video with its name and size.
   function shareWhat(it, p) {
     const one = (s) => String(s || "").replace(/\s+/g, " ").trim();
     let main = one(it.title) || one(p.words) || p.link || "";
     if (main.length > 160) main = main.slice(0, 159) + "…";
-    const videos = it.files.filter((f) => /^video\//i.test(f.type)).length;
-    const images = it.files.filter((f) => /^image\//i.test(f.type)).length;
-    const parts = [];
-    if (videos) parts.push(videos === 1 ? "1 video" : videos + " video");
-    if (images) parts.push(images === 1 ? "1 immagine" : images + " immagini");
-    return esc(main) + (parts.length ? '<span class="share-files">' + esc(parts.join(" e ")) + "</span>" : "");
+    const images = it.files.filter((f) => /^image\//i.test(f.type) && f.blob);
+    const videos = it.files.filter((f) => /^video\//i.test(f.type));
+    const left = it.state && it.state.noVideo ? ": troppo grande, resta fuori" : "";
+    const shown = images.slice(0, 6).map((f) => '<img class="share-thumb" alt="" src="' + esc(thumbUrl(it.id, f.blob)) + '">').join("");
+    return (
+      esc(main) +
+      (images.length ? '<span class="share-thumbs">' + shown + (images.length > 6 ? '<span class="share-more">+' + (images.length - 6) + "</span>" : "") + "</span>" : "") +
+      (videos.length
+        ? '<span class="share-files">' + videos.map((f) => esc((f.name || "video") + " (" + fileSize(f.size || (f.blob && f.blob.size) || 0) + ")" + left)).join("<br>") + "</span>"
+        : "")
+    );
   }
   function shareState(it) {
-    const s = share.states.get(it.id);
-    if (s) return s;
+    const live = share.live.get(it.id);
+    if (live) return live;
+    if (failedShare(it)) return { text: it.state.text, kind: "error", settings: !!it.state.settings };
     if (MS.needsMore(it)) return { text: MS.parse(it).kind === "facebook" ? SHARE_TXT.waitFacebook : SHARE_TXT.waitInstagram, kind: "wait" };
     return { text: SHARE_TXT.queued, kind: "queued" };
   }
@@ -1389,17 +1426,15 @@
       .join("");
   }
 
-  // One share at a time, oldest first; first: the share «Trascrivi» was tapped on. A share that says
-  // something (an error, no network) waits for its «Trascrivi»; one that waits for more is skipped.
+  // One share at a time, oldest first; first: the share «Trascrivi» was tapped on. A share that failed
+  // waits for its «Trascrivi», even after the app reopens; one that waits for more is skipped.
   async function runShares(first) {
     if (share.running || !share.loaded) return;
     share.running = true;
     try {
       let pick = first;
       for (;;) {
-        const it =
-          (pick && share.items.find((x) => x.id === pick && !MS.needsMore(x))) ||
-          share.items.find((x) => !MS.needsMore(x) && !share.states.has(x.id));
+        const it = (pick && share.items.find((x) => x.id === pick && runnable(x))) || share.items.find(runnable);
         pick = null;
         if (!it) break;
         if ((await transcribeShare(it)) === "stop") break;
@@ -1409,43 +1444,55 @@
     }
   }
 
+  // The state after a try stays with the share, in the inbox; null clears it.
+  async function keepState(id, st) {
+    share.items = share.items.map((x) => (x.id === id ? Object.assign({}, x, { state: st }) : x));
+    if (inbox && inbox.setState) await inbox.setState(id, st).catch(() => {});
+  }
+
   async function transcribeShare(it) {
-    const say = (text, kind, settingsLink) => {
-      share.states.set(it.id, { text: text, kind: kind, settings: !!settingsLink });
+    const say = (text, kind) => {
+      share.live.set(it.id, { text: text, kind: kind });
       renderShares();
     };
+    // After «video too big» the video is left out of every later try of this share.
+    const noVideo = !!(it.state && it.state.noVideo);
+    const failure = (text, extra) => Object.assign({ text: text, at: Date.now() }, noVideo ? { noVideo: true } : {}, extra);
     if (!state.can.write) {
       say(SHARE_TXT.readOnly, "error");
       return "stop";
     }
     if (!navigator.onLine) {
-      say(SHARE_TXT.offline, "error");
+      await keepState(it.id, failure(SHARE_TXT.offline, {}));
+      renderShares();
       return "stop";
     }
     const p = MS.parse(it);
     const ctl = new AbortController();
     share.working = it.id;
     share.ctl = ctl;
-    share.states.delete(it.id);
     try {
       const s = settings ? settings.get() : { key: "" };
       if (!sample) throw { code: "failed" };
       if (!s.key) throw { code: "no_key" };
+      const images = it.files.filter((f) => /^image\//i.test(f.type)).map((f) => f.blob);
+      const video = noVideo ? null : it.files.find((f) => /^video\//i.test(f.type));
+      const yid = p.kind === "youtube" ? MS.youtubeId(p.link) : null;
+      const site = p.kind === "sito" && !images.length && !video;
+      // Without the video, a link of Instagram or Facebook alone gives Gemini nothing to read.
+      if (noVideo && !images.length && !p.words && !yid && !site) throw { code: "video_too_big" };
       const material = { text: p.words, link: p.link || "", page: null, youtube: null, images: 0, video: false };
       const op = {
         signal: ctl.signal,
         onRetry: (r) => say("Gemini è molto occupato: riprovo tra poco… (tentativo " + r.attempt + " di " + r.of + ")", "work"),
         onModel: (m) => say("Le richieste di oggi di " + s.model + " sono finite: uso " + m + ".", "work"),
       };
-      const images = it.files.filter((f) => /^image\//i.test(f.type)).map((f) => f.blob);
-      const video = it.files.find((f) => /^video\//i.test(f.type));
-      const yid = p.kind === "youtube" ? MS.youtubeId(p.link) : null;
-      say(yid || video ? SHARE_TXT.watching : SHARE_TXT.reading, "work");
+      say(yid || video ? SHARE_TXT.watching : site ? SHARE_TXT.page : SHARE_TXT.reading, "work");
       if (yid) {
         op.youtube = "https://www.youtube.com/watch?v=" + yid;
+        material.video = true;
         material.youtube = await sample.youtubeInfo(yid, ctl.signal);
-      } else if (p.kind === "sito" && !it.files.length) {
-        say(SHARE_TXT.page, "work");
+      } else if (site) {
         material.page = await readPage(p.link, s.ponte, ctl.signal);
         say(SHARE_TXT.reading, "work");
       }
@@ -1465,9 +1512,11 @@
       const id = await saveRecipe(out, { source: "gemini", sourceText: p.words, link: p.link || "" });
       if (inbox) await inbox.remove(it.id).catch(() => {});
       share.items = share.items.filter((x) => x.id !== it.id);
-      share.states.delete(it.id);
+      share.live.delete(it.id);
+      dropUrls(it.id);
       if (id) {
-        if (!share.items.length && state.route === "condividi") go("r-" + id);
+        // The recipe opens when nothing else can be transcribed now (a link waiting for its video does not count).
+        if (state.route === "condividi" && !share.items.some(runnable)) go("r-" + id);
         toast(SAVED_MSG);
       }
       return "saved";
@@ -1481,7 +1530,12 @@
         quota ? SHARE_ERR.usage_limit :
         code === "invalid_json" ? SHARE_ERR.not_mestolo :
         SHARE_ERR[code] || SHARE_ERR.failed;
-      say(text, "error", SHARE_SETTINGS.includes(code));
+      const extra = {};
+      if (SHARE_SETTINGS.includes(code)) extra.settings = true;
+      if (SHARE_MORE.includes(code) && !offline) extra.more = true;
+      if (code === "video_too_big") extra.noVideo = true;
+      share.live.delete(it.id);
+      await keepState(it.id, failure(text, extra));
       return offline || SHARE_STOP.includes(code) ? "stop" : "error";
     } finally {
       share.working = null;
@@ -1500,11 +1554,13 @@
       if (signal && signal.aborted) throw { code: "cancelled" };
       throw { code: "page_failed" };
     }
-    if (!data.ok) throw { code: "page_failed" };
-    if (data.recipe) return { title: data.title || "", recipe: data.recipe };
+    // A page that turns out to be an Instagram or Facebook post is not used: those are never read.
+    const k = data.finalUrl ? MS.kindOf(data.finalUrl) : "sito";
+    if (!data.ok || k === "instagram" || k === "facebook") throw { code: "page_failed" };
+    // The bridge adds the page when the site's recipe has no ingredients (video recipes): Gemini gets both.
     const text = data.html ? pageText(data.html) : "";
-    if (!text) throw { code: "page_failed" };
-    return { title: data.title || "", text: text };
+    if (!data.recipe && !text) throw { code: "page_failed" };
+    return { title: data.title || "", recipe: data.recipe || null, text: text };
   }
   function pageText(html) {
     const doc = new DOMParser().parseFromString(String(html), "text/html");
@@ -1551,16 +1607,20 @@
     const it = share.items.find((x) => x.id === id);
     const add = files.filter((f) => /^(image|video)\//i.test(f.type)).map((f) => ({ name: f.name || "", type: f.type, size: f.size, blob: f }));
     if (!it || !add.length) return;
-    const next = Object.assign({}, it, { files: it.files.concat(add) });
+    const next = Object.assign({}, it, { files: it.files.concat(add), state: it.state && it.state.noVideo ? { noVideo: true } : null });
     if (inbox) await inbox.save(next).catch(() => {});
     share.items = share.items.map((x) => (x.id === id ? next : x));
-    share.states.delete(id);
+    share.live.delete(id);
     renderShares();
     runShares(id);
   }
 
-  function shareGo(id) {
-    share.states.delete(id);
+  // «Trascrivi»: a new try. The message goes; leaving out a video that was too big stays.
+  async function shareGo(id) {
+    const it = share.items.find((x) => x.id === id);
+    if (!it) return;
+    share.live.delete(id);
+    await keepState(id, it.state && it.state.noVideo ? { noVideo: true } : null);
     renderShares();
     runShares(id);
   }
@@ -1571,7 +1631,8 @@
       return;
     }
     share.items = share.items.filter((x) => x.id !== id);
-    share.states.delete(id);
+    share.live.delete(id);
+    dropUrls(id);
     renderShares();
     if (inbox) await inbox.remove(id).catch(() => {});
   }

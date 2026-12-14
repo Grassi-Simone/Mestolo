@@ -251,6 +251,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 .share-src{margin:0;font-family:var(--display);font-size:18px;font-weight:700;color:var(--sec)}
 .share-what{margin:0;overflow-wrap:anywhere}
 .share-files{display:block;color:var(--muted)}
+.share-thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.share-thumb{width:56px;height:56px;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:var(--surface)}
+.share-more{align-self:center;color:var(--muted);font-weight:600}
 .share-state{margin:0;color:var(--muted)}
 .share-state.work{color:var(--ink);font-weight:600}
 .share-state.err{color:var(--tomato);font-weight:600}

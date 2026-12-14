@@ -200,6 +200,23 @@ def task_inbox(browser, base):
     page.reload()
     r = page.evaluate("""async () => (await MestoloInbox.create(caches, new URL("./", location.href).href).list()).map((x) => [x.id, x.text])""")
     assert r == [["sb", "secondo"]], r
+    r = page.evaluate("""async () => {
+      const c = document.createElement("canvas"); c.width = 1; c.height = 1;
+      const png = await new Promise((res) => c.toBlob(res, "image/png"));
+      const box = MestoloInbox.create(caches, new URL("./", location.href).href);
+      await box.save({id: "sc", at: 3000, title: "", text: "terzo", url: "", files: [{name: "f.png", type: "image/png", size: png.size, blob: png}],
+                      state: {text: "Errore", more: true, at: 9}});
+      const before = (await box.list()).find((x) => x.id === "sc");
+      await box.setState("sc", {text: "Altro errore", at: 10});
+      const after = (await box.list()).find((x) => x.id === "sc");
+      await box.setState("sc", null);
+      const cleared = (await box.list()).find((x) => x.id === "sc");
+      const untouched = (await box.list()).find((x) => x.id === "sb");
+      return {before: before.state, after: after.state, files: after.files.length, blob: after.files[0].blob.size === png.size,
+              cleared: cleared.state, untouched: untouched.state};
+    }""")
+    assert r == {"before": {"text": "Errore", "more": True, "at": 9}, "after": {"text": "Altro errore", "at": 10}, "files": 1, "blob": True,
+                 "cleared": None, "untouched": None}, r
     ctx.close()
 
 

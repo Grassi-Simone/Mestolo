@@ -3,11 +3,14 @@
 Usage: python3 test/ui_check.py [task ...]   (default: every task)
 Screenshots go to test/shots/.
 """
+import base64
 import io
 import json
 import pathlib
 import re
+import struct
 import sys
+import zlib
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -1356,6 +1359,12 @@ def task_originale(browser):
     page.goto(URL + "#r-rcarbonara1")
     expect(page.locator("h1.r-title")).to_have_text("Spaghetti alla carbonara", timeout=5000)
     expect(page.locator("a.orig")).to_have_count(0)
+    # A link stored by hand (a backup made elsewhere) that is not a web address is never a link.
+    bad = open_page(browser, hash_="#r-rlink2", opts={"extra": {"rlink2": {"title": "Torta col link strano", "course": "Dolce", "servings": 4,
+                                                                          "ingredients": [], "steps": ["Mescola."], "link": "javascript:alert(1)"}}})
+    expect(bad.locator("h1.r-title")).to_have_text("Torta col link strano", timeout=5000)
+    expect(bad.locator("a.orig")).to_have_count(0)
+    bad.context.close()
     page.goto(URL + "#modifica-rlink1")
     expect(page.locator("#ed-link")).to_have_value("https://www.example.it/torta", timeout=5000)
     assert page.locator("#ed-link").get_attribute("type") == "url"
@@ -1445,6 +1454,17 @@ FB_WAIT = ("Da Facebook il link da solo non basta. Condividi con Mestolo gli scr
            "o il video se l'hai scaricato: si aggiungono qui.")
 
 
+def _png8():
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    rows = b"".join(b"\x00" + bytes((200, 120, 40) * 8) for _ in range(8))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 8, 8, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
+PNG8 = _png8()
+PNG8_DATA = "data:image/png;base64," + base64.b64encode(PNG8).decode()
+
+
 def share_item(id_, at, **k):
     return dict({"id": id_, "at": at, "title": "", "text": "", "url": "", "files": []}, **k)
 
@@ -1468,6 +1488,8 @@ def task_condividi_youtube(browser):
     calls = gemini_calls(page)
     assert len(calls) == 1 and calls[0]["youtube"] == "https://www.youtube.com/watch?v=AbC123xyz_0", calls
     assert "Canale di prova" in calls[0]["prompt"] and "## Regole" in calls[0]["prompt"], calls[0]["prompt"][:300]
+    assert "guardalo e ascoltalo" in calls[0]["prompt"], calls[0]["prompt"][-600:]
+    expect(page.locator(".detail")).to_contain_text("Trascritta con Gemini")
     saved = stored_titled(page, SHARE_TITLE)
     assert len(saved) == 1 and saved[0][1]["link"] == "https://youtu.be/AbC123xyz_0?si=x" and saved[0][1]["source"] == "gemini", saved
     assert page.evaluate("window.__inbox.length") == 0
@@ -1487,6 +1509,13 @@ def task_condividi_youtube(browser):
                                                         "settings": SHARE_KEY})
     expect(page.locator(".share-item .share-state")).to_have_text("Gemini è molto occupato: riprovo tra poco… (tentativo 2 di 7)", timeout=5000)
     expect(page.locator("h1.r-title")).to_have_text(SHARE_TITLE, timeout=8000)
+    page.context.close()
+
+    # An Instagram link still waiting for its video does not keep the saved recipe from opening.
+    inbox = [share_item("w1", 1000, text=IG), share_item("y1", 2000, text="https://youtu.be/AbC123xyz_0")]
+    page = open_page(browser, hash_="#condividi", opts={"inbox": inbox, "gemini": {"replies": [SHARE_RECIPE]}, "settings": SHARE_KEY})
+    expect(page.locator("h1.r-title")).to_have_text(SHARE_TITLE, timeout=8000)
+    assert page.evaluate("window.__inbox.map((x) => x.id)") == ["w1"]
     page.context.close()
 
 
@@ -1527,6 +1556,28 @@ def task_condividi_sito(browser):
     assert "250 g burro" in prompt and "segreto" not in prompt and "color:red" not in prompt, prompt[-400:]
     page.context.close()
 
+    # A recipe without ingredients (a video recipe) comes with the page's text: Gemini gets both.
+    opts["inbox"] = [share_item("s2", 1000, url="https://www.example.it/biscotti")]
+    page = open_page(browser, hash_="#importa", opts=opts)
+    expect(page.locator("#imp-shares")).to_contain_text("Hai 1 condivisione in attesa.", timeout=5000)
+    page.route("https://ponte.example/**", bridge({"ok": True, "status": 200, "title": "Biscotti", "recipe": {"name": "Biscotti", "recipeIngredient": []},
+                                                   "html": "<html><body><h1>Biscotti</h1><p>250 g burro</p></body></html>"}))
+    page.click("#imp-shares a[href='#condividi']")
+    expect(page.locator("h1.r-title")).to_have_text(SHARE_TITLE, timeout=8000)
+    prompt = gemini_calls(page)[0]["prompt"]
+    assert '"recipeIngredient":[]' in prompt and "250 g burro" in prompt, prompt[-400:]
+    page.context.close()
+
+    # A page that turns out to be a Facebook post is not used.
+    opts["inbox"] = [share_item("s2", 1000, text="https://share.google/XyZ")]
+    page = open_page(browser, hash_="#importa", opts=opts)
+    expect(page.locator("#imp-shares")).to_contain_text("Hai 1 condivisione in attesa.", timeout=5000)
+    page.route("https://ponte.example/**", bridge({"ok": True, "status": 200, "finalUrl": "https://www.facebook.com/share/p/1AbC/", "title": "Post", "html": "<p>post</p>"}))
+    page.click("#imp-shares a[href='#condividi']")
+    expect(page.locator(".share-item .share-state")).to_have_text("Non riesco a leggere questa pagina: condividi uno screenshot della ricetta.", timeout=5000)
+    assert gemini_calls(page) == []
+    page.context.close()
+
     # Two shares waiting: the plural.
     page = open_page(browser, hash_="#importa", opts={"inbox": [share_item("a", 1000, text=IG), share_item("b", 9999999, text=IG)]})
     expect(page.locator("#imp-shares")).to_contain_text("Hai 2 condivisioni in attesa.", timeout=5000)
@@ -1563,6 +1614,7 @@ def task_condividi_instagram(browser):
     page = open_page(browser, hash_="#condividi", opts={"inbox": inbox, "gemini": gemini, "settings": SHARE_KEY})
     expect(page.locator(".share-item")).to_have_count(1, timeout=5000)
     expect(page.locator(".share-item .share-state")).to_have_text("Gemini sta guardando il video…")
+    expect(page.locator(".share-item .share-files")).to_contain_text("reel.mp4 (1 KB)")
     expect(page.locator("h1.r-title")).to_have_text(SHARE_TITLE, timeout=8000)
     calls = gemini_calls(page)
     assert len(calls) == 1 and calls[0]["video"]["type"] == "video/mp4", calls
@@ -1570,17 +1622,67 @@ def task_condividi_instagram(browser):
     assert page.evaluate("window.__inbox.length") == 0
     page.context.close()
 
+    # The video is too big: the screenshots added here go to Gemini without it, and the recipe keeps the link.
+    reel = {"name": "reel.mp4", "type": "video/mp4", "data": "x" * 32}
+    page = open_page(browser, hash_="#condividi", opts={"inbox": [share_item("s8", 1000, text=IG, files=[reel])],
+                                                        "gemini": {"replies": [{"throw": {"code": "video_too_big"}}, SHARE_RECIPE]}, "settings": SHARE_KEY})
+    too_big = "Il video è troppo grande per Gemini da qui: condividi gli screenshot della descrizione."
+    expect(page.locator(".share-item .share-state")).to_have_text(too_big, timeout=5000)
+    assert page.evaluate("window.__inbox[0].state.noVideo") is True
+    with page.expect_file_chooser() as fc:
+        page.locator(".share-item [data-act='share-add']").click()
+    fc.value.set_files([{"name": "descrizione.png", "mimeType": "image/png", "buffer": PNG8}])
+    expect(page.locator("h1.r-title")).to_have_text(SHARE_TITLE, timeout=8000)
+    calls = gemini_calls(page)
+    assert len(calls) == 2 and calls[1]["video"] is None and calls[1]["images"] == 1, calls
+    assert stored_titled(page, SHARE_TITLE)[0][1]["link"] == IG
+    page.context.close()
+
+    # The same screenshots shared from the Gallery within 30 minutes of the message join the share.
+    asked = {"text": too_big, "more": True, "noVideo": True, "at": 7000000}
+    png_share = share_item("s9", 7000000 + 60000, files=[{"name": "descrizione.png", "type": "image/png", "data": PNG8_DATA}])
+    page = open_page(browser, hash_="#condividi", opts={"inbox": [share_item("s8", 1000, text=IG, files=[reel], state=asked), png_share],
+                                                        "gemini": {"replies": [SHARE_RECIPE]}, "settings": SHARE_KEY})
+    expect(page.locator("h1.r-title")).to_have_text(SHARE_TITLE, timeout=8000)
+    calls = gemini_calls(page)
+    assert len(calls) == 1 and calls[0]["video"] is None and calls[0]["images"] == 1, calls
+    assert stored_titled(page, SHARE_TITLE)[0][1]["link"] == IG
+    assert page.evaluate("window.__inbox.length") == 0
+    page.context.close()
+
+    # Without the video nothing is left to read: the message stays and Gemini is not asked.
+    page = open_page(browser, hash_="#condividi", opts={"inbox": [share_item("s8", 1000, text=IG, files=[reel], state={"noVideo": True})],
+                                                        "gemini": {"replies": [SHARE_RECIPE]}, "settings": SHARE_KEY})
+    expect(page.locator(".share-item .share-state")).to_have_text(too_big, timeout=5000)
+    assert gemini_calls(page) == []
+    page.context.close()
+
+    # Every Facebook address waits like Facebook: the bridge is never asked.
+    bridge = []
+    page = open_page(browser, hash_="#importa", opts={"inbox": [share_item("s10", 1000, text="https://web.facebook.com/share/p/1AbC/")],
+                                                      "gemini": {"replies": [SHARE_RECIPE]}, "settings": dict(SHARE_KEY, ponte="https://ponte.example/")})
+    page.route("https://ponte.example/**", lambda r: (bridge.append(r.request.url), r.abort()))
+    expect(page.locator("#imp-shares")).to_contain_text("Hai 1 condivisione in attesa.", timeout=5000)
+    page.evaluate("location.hash = 'condividi'")
+    expect(page.locator(".share-item .share-state")).to_have_text(FB_WAIT, timeout=5000)
+    page.wait_for_timeout(300)
+    assert bridge == [] and gemini_calls(page) == []
+    page.context.close()
+
     # Facebook waits with its own words; screenshots from the Gallery are their own share.
-    png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4UaGBFTEMLQkAUtVaAV8W4QQAAAAASUVORK5CYII="
+    png = PNG8_DATA
     inbox = [share_item("s6", 1000, text="https://www.facebook.com/share/r/1AbC/"),
              share_item("s7", 1000 + 31 * 60000, files=[{"name": "a.png", "type": "image/png", "data": png}])]
     page = open_page(browser, hash_="#condividi", opts={"inbox": inbox, "gemini": {"replies": [SHARE_RECIPE], "delayMs": 1500}, "settings": SHARE_KEY})
     expect(page.locator(".share-item")).to_have_count(2, timeout=5000)
     expect(page.locator(".share-item[data-id='s6'] .share-state")).to_have_text(FB_WAIT)
     expect(page.locator(".share-item[data-id='s7'] .share-src")).to_have_text("Galleria")
+    expect(page.locator(".share-item[data-id='s7'] img.share-thumb")).to_have_count(1)
+    assert page.evaluate("document.querySelector('.share-item[data-id=s7] img.share-thumb').naturalWidth") == 8
     expect(page.locator(".share-item[data-id='s7'] .share-state")).to_have_text("Gemini sta leggendo la ricetta…")
-    expect(page.locator("#toast")).to_contain_text(SAVED, timeout=8000)
-    expect(page.locator(".share-item")).to_have_count(1)
+    expect(page.locator("h1.r-title")).to_have_text(SHARE_TITLE, timeout=8000)
+    expect(page.locator("#toast")).to_contain_text(SAVED)
+    assert page.evaluate("window.__inbox.map((x) => x.id)") == ["s6"]
     assert gemini_calls(page)[0]["images"] == 1
     page.context.close()
 
@@ -1595,6 +1697,7 @@ def task_condividi_errori(browser):
     state = item.locator(".share-state")
     expect(state).to_have_text("Nel video non c'è una ricetta.", timeout=5000)
     assert page.evaluate("window.__inbox.length") == 1
+    assert page.evaluate("window.__inbox[0].state.text") == "Nel video non c'è una ricetta."
     for text in ["Gemini è sovraccarico: riprova tra qualche minuto.",
                  "Il video è troppo grande per Gemini da qui: condividi gli screenshot della descrizione.",
                  "Gemini ha risposto in un modo che Mestolo non capisce. Riprova."]:
@@ -1603,6 +1706,28 @@ def task_condividi_errori(browser):
     assert len(gemini_calls(page)) == 4
     item.locator("[data-act='share-go']").click()
     expect(page.locator("h1.r-title")).to_have_text(SHARE_TITLE, timeout=8000)
+    page.context.close()
+
+    # A share that already failed waits for «Trascrivi»: the new one goes first, alone.
+    old = share_item("s0", 1000, text="Torta: 200 g farina, 3 uova", state={"text": "Gemini è sovraccarico: riprova tra qualche minuto.", "at": 5})
+    page = open_page(browser, hash_="#condividi", opts={"inbox": [old, share_item("s1", 2000, text="https://youtu.be/AbC123xyz_0")],
+                                                        "gemini": {"replies": [SHARE_RECIPE]}, "settings": SHARE_KEY})
+    expect(page.locator("h1.r-title")).to_have_text(SHARE_TITLE, timeout=8000)
+    calls = gemini_calls(page)
+    assert len(calls) == 1 and calls[0]["youtube"], calls
+    assert page.evaluate("window.__inbox.map((x) => [x.id, x.state.text])") == [["s0", "Gemini è sovraccarico: riprova tra qualche minuto."]]
+    page.evaluate("location.hash = 'condividi'")
+    expect(page.locator(".share-item[data-id='s0'] .share-state")).to_have_text("Gemini è sovraccarico: riprova tra qualche minuto.", timeout=5000)
+    expect(page.locator(".share-item[data-id='s0'] [data-act='share-go']")).to_have_count(1)
+    page.context.close()
+
+    # Text with something that only looks like a link is plain text: the screen keeps working.
+    inbox = [share_item("s1", 1000, text="vedi http://... per altre ricette"), share_item("s2", 2000, text="https://youtu.be/AbC123xyz_0")]
+    other = dict(SHARE_RECIPE, title="Altra torta di prova")
+    page = open_page(browser, hash_="#condividi", opts={"inbox": inbox, "gemini": {"replies": [SHARE_RECIPE, other], "delayMs": 700}, "settings": SHARE_KEY})
+    expect(page.locator(".share-item[data-id='s1'] .share-src")).to_have_text("Testo", timeout=5000)
+    expect(page.locator("h1.r-title")).to_have_text("Altra torta di prova", timeout=8000)
+    assert len(gemini_calls(page)) == 2
     page.context.close()
 
     # Without the key: what to do and where. «Annulla» removes the share.

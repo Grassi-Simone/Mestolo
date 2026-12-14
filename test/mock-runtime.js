@@ -205,7 +205,7 @@
     return new Blob([Uint8Array.from(bin, (ch) => ch.charCodeAt(0))], { type: f.type });
   };
   const shares = (opts.inbox || []).map((it) =>
-    Object.assign({ title: "", text: "", url: "" }, it, {
+    Object.assign({ title: "", text: "", url: "", state: null }, it, {
       files: (it.files || []).map((f) => {
         const blob = blobOf(f);
         return { name: f.name, type: f.type, size: f.size == null ? blob.size : f.size, blob };
@@ -214,11 +214,17 @@
   );
   window.__inbox = shares;
   const inbox = {
-    list: async () => shares.slice().sort((a, b) => a.at - b.at),
+    // Copies, as the real inbox reads them back: what the app changes stays in the app until it saves it.
+    list: async () => shares.slice().sort((a, b) => a.at - b.at).map((x) => Object.assign({}, x, { files: x.files.slice(), state: x.state ? clone(x.state) : null })),
+    setState: async (id, state) => {
+      const it = shares.find((x) => x.id === id);
+      if (it) it.state = state ? clone(state) : null;
+    },
     save: async (item) => {
+      const copy = Object.assign({}, item, { files: (item.files || []).slice(), state: item.state ? clone(item.state) : null });
       const i = shares.findIndex((x) => x.id === item.id);
-      if (i >= 0) shares[i] = item;
-      else shares.push(item);
+      if (i >= 0) shares[i] = copy;
+      else shares.push(copy);
     },
     remove: async (id) => {
       const i = shares.findIndex((x) => x.id === id);

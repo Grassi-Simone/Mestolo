@@ -6,12 +6,13 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
   const MERGE_MS = 30 * 60 * 1000;
-  const HOSTS = {
-    youtube: ["youtube.com", "m.youtube.com", "www.youtube.com", "youtu.be"],
-    instagram: ["instagram.com", "www.instagram.com"],
-    facebook: ["facebook.com", "m.facebook.com", "www.facebook.com", "fb.watch"],
+  // A host is a source's when it is one of its domains or under one (m., web., www., l. …).
+  const DOMAINS = {
+    youtube: ["youtube.com", "youtu.be"],
+    instagram: ["instagram.com", "instagr.am"],
+    facebook: ["facebook.com", "fb.com", "fb.me", "fb.watch"],
   };
-  const LINK = /https?:\/\/\S+/i;
+  const LINKS = /https?:\/\/\S+/gi;
 
   function host(url) {
     try {
@@ -23,8 +24,18 @@
 
   function kindOf(url) {
     const h = host(url);
-    for (const k of Object.keys(HOSTS)) if (HOSTS[k].includes(h)) return k;
+    for (const k of Object.keys(DOMAINS)) if (DOMAINS[k].some((d) => h === d || h.endsWith("." + d))) return k;
     return "sito";
+  }
+
+  // Only what the browser can open is a link: "http://..." or a cut address stays among the words.
+  function webUrl(s) {
+    try {
+      const u = new URL(s);
+      return (u.protocol === "https:" || u.protocol === "http:") && !!u.hostname;
+    } catch (e) {
+      return false;
+    }
   }
 
   function youtubeId(url) {
@@ -65,12 +76,15 @@
     let link = null;
     let raw = null;
     for (const field of [o.url, text, o.title]) {
-      const m = String(field == null ? "" : field).match(LINK);
-      if (m) {
-        raw = m[0];
-        link = trimLink(raw);
-        break;
+      for (const m of String(field == null ? "" : field).matchAll(LINKS)) {
+        const clean = trimLink(m[0]);
+        if (webUrl(clean)) {
+          raw = m[0];
+          link = clean;
+          break;
+        }
       }
+      if (link) break;
     }
     let words = text;
     if (link) words = words.split(raw).join(" ").split(link).join(" ");
@@ -82,11 +96,17 @@
     return (p.kind === "instagram" || p.kind === "facebook") && !(item.files && item.files.length) && !p.words;
   }
 
+  // A share without a link completes, within 30 minutes, a link that waits for more, or a share whose
+  // last try asked for more (state.more: the video was too big, the page could not be read, …),
+  // counting from that request.
   function canMerge(waiting, next) {
-    const gap = next.at - waiting.at;
-    return needsMore(waiting) && gap >= 0 && gap <= MERGE_MS && !parse(next).link;
+    if (parse(next).link) return false;
+    const s = waiting.state;
+    const gap = s && s.more ? next.at - s.at : next.at - waiting.at;
+    return (needsMore(waiting) || !!(s && s.more)) && gap >= 0 && gap <= MERGE_MS;
   }
 
+  // The new material starts a new try: the message goes, the choice to leave the video out stays.
   function merge(waiting, next) {
     return {
       id: waiting.id,
@@ -95,6 +115,7 @@
       url: waiting.url,
       text: [waiting.text, next.text].filter((t) => t && String(t).trim()).join("\n"),
       files: (waiting.files || []).concat(next.files || []),
+      state: waiting.state && waiting.state.noVideo ? { noVideo: true } : null,
     };
   }
 

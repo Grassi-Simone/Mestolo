@@ -110,8 +110,10 @@
       );
     }
     if (o.page) {
-      const body = o.page.recipe ? cut(JSON.stringify(o.page.recipe)) : cut(o.page.text);
-      parts.push("Pagina" + (o.page.title ? " «" + cut(o.page.title) + "»" : "") + ":\n" + body);
+      const body = [];
+      if (o.page.recipe) body.push(cut(JSON.stringify(o.page.recipe)));
+      if (o.page.text && String(o.page.text).trim()) body.push("Testo della pagina:\n" + cut(o.page.text));
+      parts.push("Pagina" + (o.page.title ? " «" + cut(o.page.title) + "»" : "") + ":\n" + body.join("\n\n"));
     }
     if (o.images > 0) parts.push("Ci sono " + o.images + " immagini allegate, nell'ordine: leggi la ricetta anche da lì.");
     if (o.video) parts.push("C'è un video allegato: guardalo e ascoltalo, la ricetta può essere detta a voce o scritta sullo schermo.");

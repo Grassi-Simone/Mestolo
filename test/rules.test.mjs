@@ -35,3 +35,8 @@ test("Claude keeps its own link rule", () => {
   assert.match(R.rules("claude"), /apri la pagina e trascrivi/);
   assert.ok(!/non aprirlo/.test(R.rules("claude")));
 });
+
+test("a page with a recipe and its text gives Gemini both", () => {
+  const p = R.appPrompt({ link: "https://www.example.it/v", page: { title: "Biscotti", recipe: { name: "Biscotti", recipeIngredient: [] }, text: "250 g burro" } });
+  assert.ok(p.includes('"recipeIngredient":[]') && p.includes("250 g burro"), p.slice(-300));
+});

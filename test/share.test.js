@@ -47,3 +47,30 @@ test("a link at the end of a sentence leaves its punctuation in the words", () =
   assert.equal(S.parse({ text: "(vedi https://youtu.be/AbC123xyz_0)" }).link, "https://youtu.be/AbC123xyz_0");
   assert.equal(S.parse({ text: "https://it.wikipedia.org/wiki/Pasta_(cibo)" }).link, "https://it.wikipedia.org/wiki/Pasta_(cibo)");
 });
+test("text that only looks like a link is not a link", () => {
+  assert.deepEqual(S.parse({ text: "vedi https://[rotto e poi" }), { link: null, kind: null, words: "vedi https://[rotto e poi" });
+  assert.equal(S.parse({ text: "https://[rotto https://www.example.it/r" }).link, "https://www.example.it/r");
+});
+test("every Instagram and Facebook address is theirs, and only theirs", () => {
+  const k = {
+    "https://web.facebook.com/share/p/1AbC/": "facebook", "https://mbasic.facebook.com/story.php?id=1": "facebook",
+    "https://business.facebook.com/x": "facebook", "https://l.facebook.com/l.php?u=x": "facebook", "https://fb.com/x": "facebook",
+    "https://fb.me/x": "facebook", "https://m.instagram.com/reel/C1x/": "instagram", "https://instagr.am/p/C1x/": "instagram",
+    "https://notfacebook.com/x": "sito", "https://facebook.com.example.it/x": "sito", "https://www.giallozafferano.it/x": "sito",
+  };
+  for (const [u, kind] of Object.entries(k)) assert.equal(S.kindOf(u), kind, u);
+});
+test("a share that asked for more takes what comes within 30 minutes of the request", () => {
+  const T = 5000000;
+  const wait = { id: "a", at: 1000, title: "", text: "https://www.instagram.com/reel/C1x/", url: "",
+    files: [{ name: "v.mp4", type: "video/mp4", size: 9 }], state: { text: "Il video è troppo grande…", more: true, noVideo: true, at: T } };
+  const shot = { id: "b", at: T + 10 * 60000, title: "", text: "", url: "", files: [{ name: "a.png", type: "image/png", size: 4 }] };
+  assert.equal(S.canMerge(wait, shot), true);
+  assert.equal(S.canMerge(wait, Object.assign({}, shot, { at: T + 31 * 60000 })), false);
+  assert.equal(S.canMerge(wait, Object.assign({}, shot, { text: "https://youtu.be/AbC123xyz_0" })), false);
+  assert.equal(S.canMerge(Object.assign({}, wait, { state: { text: "Chiave sbagliata", at: T } }), shot), false);
+  const m = S.merge(wait, shot);
+  assert.equal(m.files.length, 2);
+  assert.deepEqual(m.state, { noVideo: true });
+  assert.equal(S.merge(Object.assign({}, wait, { state: { text: "x", more: true, at: T } }), shot).state, null);
+});
