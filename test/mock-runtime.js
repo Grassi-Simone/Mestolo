@@ -239,15 +239,22 @@
   const replies = (g.replies || []).slice();
   window.__geminiCalls = [];
   const sample = {
+    // A reply may carry {retry: {attempt, of}} and {model} (today's quota moved to the lite model) before {reply}.
     json: async (prompt, o) => {
       const op = o || {};
+      if (!window.__settings.key) throw { code: "no_key" };
       window.__geminiCalls.push({ prompt, images: (op.images || []).length, video: op.video ? { type: op.video.type, size: op.video.size } : null, youtube: op.youtube || null });
-      await new Promise((r) => setTimeout(r, g.delayMs || 30));
       const next = replies.length > 1 ? replies.shift() : replies[0];
+      if (next && next.retry && op.onRetry) op.onRetry(next.retry);
+      if (next && next.model && op.onModel) op.onModel(next.model);
+      await new Promise((resolve, reject) => {
+        if (op.signal && op.signal.aborted) return reject({ code: "cancelled" });
+        const t = setTimeout(resolve, g.delayMs || 30);
+        if (op.signal) op.signal.addEventListener("abort", () => (clearTimeout(t), reject({ code: "cancelled" })), { once: true });
+      });
       if (!next) throw { code: "failed" };
-      if (next.model && op.onModel) op.onModel(next.model);
       if (next.throw) throw Object.assign({}, next.throw);
-      return clone(next.model ? next.reply : next);
+      return clone(next.reply !== undefined ? next.reply : next);
     },
     ping: async () => {
       if (g.ping && g.ping.throw) throw Object.assign({}, g.ping.throw);

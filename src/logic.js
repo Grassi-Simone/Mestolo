@@ -694,6 +694,24 @@
     return out;
   }
 
+  // A long screenshot (a whole post, a page of a site) is cut into overlapping slices that Gemini reads
+  // well; normal images stay whole. maxTiles is the budget for this image.
+  function tilePlan(w, h, maxTiles) {
+    if (!(w > 0 && h > 0) || h / w <= 2) return [{ y: 0, h: h > 0 ? h : 0 }];
+    let tileH = Math.round(w * 1.6);
+    const ov = Math.round(tileH * 0.06);
+    let n = Math.ceil((h - ov) / (tileH - ov));
+    if (n > maxTiles) {
+      n = Math.max(1, maxTiles | 0);
+      tileH = Math.ceil((h + (n - 1) * ov) / n);
+    }
+    if (n <= 1) return [{ y: 0, h: h }];
+    const step = (h - tileH) / (n - 1);
+    const out = [];
+    for (let i = 0; i < n; i++) out.push({ y: Math.round(i * step), h: tileH });
+    return out;
+  }
+
   // ---------- weeks and dates (local time, Monday first) ----------
   const MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
   const MONTHS_SHORT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
@@ -839,7 +857,7 @@
 
   const api = {
     normText, parseNum, canonUnit, formatQty, scaleQty, matchesSearch, newId, UNITS,
-    COURSES, AISLES, MEALS, normalizeRecipe, parseIngredientLine,
+    COURSES, AISLES, MEALS, normalizeRecipe, parseIngredientLine, tilePlan,
     dateKey, parseKey, addDays, mondayOf, weekDays, weekLabel, dayLabel, MONTHS,
     buildGrocery, groceryLine, groceryText, dayKcal, ingredientKey, groupIngredients,
     authorKey, groupByAuthor, countCourses, ingredientCount, shortTime, computeNutrition, dayNutrition, calorieSplit, moveItem, readyRecipe, stepIngredients, DOSE_SEP, markTimes, freshCook, COOK_TTL, normRating, SORTS, sortRecipes,

@@ -160,7 +160,49 @@ def task_chiave(browser, base):
     ctx.close()
 
 
-TASKS = {"flow": task_flow, "clipboard": task_clipboard, "chiave": task_chiave}
+def task_condividi(browser, base):
+    """A share kept by the real inbox becomes a recipe: Gemini (answered here) gets the rules and the shared text."""
+    ctx, page = new_page(browser, base)
+    asked = []
+
+    def gemini(route):
+        req = route.request
+        cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "POST, GET, OPTIONS"}
+        if req.method == "OPTIONS":
+            return route.fulfill(status=204, headers=cors)
+        asked.append({"url": req.url, "key": req.headers.get("x-goog-api-key"), "body": req.post_data or ""})
+        text = json.dumps(dict(RECIPE, mestolo=1, title="Torta condivisa di prova"), ensure_ascii=False)
+        route.fulfill(status=200, content_type="application/json", headers=cors,
+                      body=json.dumps({"candidates": [{"content": {"parts": [{"text": text}]}, "finishReason": "STOP"}]}))
+
+    page.goto(base + "#importa")
+    page.evaluate("""async () => {
+      localStorage.setItem("gemini-key", "CHIAVE-DI-PROVA");
+      await MestoloInbox.create(caches, new URL("./", location.href).href).save(
+        {id: "se2e", at: Date.now(), title: "", text: "Torta condivisa: 200 g farina, 3 uova. Mescola e cuoci 40 minuti.", url: "", files: []});
+    }""")
+    page.route(GEMINI, gemini)
+    page.reload()
+    expect(page.locator("#imp-shares")).to_contain_text("Hai 1 condivisione in attesa.", timeout=8000)
+    page.click("#imp-shares a[href='#condividi']")
+    expect(page.locator("h1.r-title")).to_have_text("Torta condivisa di prova", timeout=15000)
+    assert len(asked) == 1, asked
+    assert asked[0]["url"].endswith("/v1beta/models/gemini-3.8-flash:generateContent") and asked[0]["key"] == "CHIAVE-DI-PROVA", asked[0]["url"]
+    body = json.loads(asked[0]["body"])
+    prompt = body["contents"][0]["parts"][-1]["text"]
+    assert "## Regole" in prompt and "Torta condivisa: 200 g farina" in prompt and "non aprirlo" in prompt, prompt[:300]
+    stored = page.evaluate("""async () => {
+      const s = await MestoloDB.open("mestolo");
+      const snap = await s.collection("ricette").get();
+      return snap.docs.map((d) => d.data()).filter((r) => r.title === "Torta condivisa di prova").map((r) => [r.source, r.sourceText]);
+    }""")
+    assert stored == [["gemini", "Torta condivisa: 200 g farina, 3 uova. Mescola e cuoci 40 minuti."]], stored
+    left = page.evaluate("""async () => (await MestoloInbox.create(caches, new URL("./", location.href).href).list()).length""")
+    assert left == 0, left
+    ctx.close()
+
+
+TASKS = {"flow": task_flow, "clipboard": task_clipboard, "chiave": task_chiave, "condividi": task_condividi}
 
 
 def main():

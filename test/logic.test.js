@@ -423,3 +423,21 @@ test("normalizeRecipe keeps a web link and drops anything else", () => {
 });
 
 test("gemini is a known source", () => assert.equal(L.normalizeRecipe({ title: "T", source: "gemini" }, 1).source, "gemini"));
+
+test("tilePlan keeps normal images whole", () => {
+  assert.deepEqual(L.tilePlan(1000, 1500, 5), [{ y: 0, h: 1500 }]);
+});
+
+test("tilePlan cuts tall screenshots into overlapping slices that cover the image", () => {
+  const t = L.tilePlan(1000, 4000, 5);
+  assert.equal(t[0].y, 0);
+  assert.equal(t[t.length - 1].y + t[t.length - 1].h, 4000);
+  for (const s of t) assert.equal(s.h, 1600);
+  for (let i = 1; i < t.length; i++) assert.ok(t[i].y < t[i - 1].y + t[i - 1].h, "overlap");
+});
+
+test("tilePlan never exceeds the tile budget", () => {
+  const t = L.tilePlan(1000, 20000, 4);
+  assert.equal(t.length, 4);
+  assert.equal(t[3].y + t[3].h, 20000);
+});
