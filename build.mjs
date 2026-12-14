@@ -31,7 +31,7 @@ const publicFiles = fs.existsSync(publicDir) ? listFiles(publicDir).filter((f) =
 
 const css = read("./src/styles.css");
 const body = read("./src/body.html");
-const scripts = [["logic.js", read("./src/logic.js")]];
+const scripts = [["logic.js", read("./src/logic.js")], ["rules.js", read("./src/rules.js")]];
 for (const name of RUNTIME) {
   if (fs.existsSync(at("./src/runtime/" + name))) scripts.push(["runtime/" + name, read("./src/runtime/" + name)]);
 }
