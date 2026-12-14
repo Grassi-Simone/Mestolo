@@ -1337,6 +1337,32 @@ def task_barra_settimana(browser):
 TASKS["barra-settimana"] = task_barra_settimana
 
 
+def task_originale(browser):
+    # The link a recipe came from opens the original post or page; Modifica changes it.
+    extra = {"rlink1": {"title": "Torta con il link", "course": "Dolce", "servings": 4, "ingredients": [], "steps": ["Mescola."],
+                        "link": "https://www.example.it/torta"}}
+    page = open_page(browser, hash_="#r-rlink1", opts={"extra": extra})
+    a = page.locator("a.orig")
+    expect(a).to_have_text("Apri l'originale", timeout=5000)
+    assert [a.get_attribute(k) for k in ("href", "target", "rel")] == ["https://www.example.it/torta", "_blank", "noopener"]
+    shot(page, "originale")
+    page.goto(URL + "#r-rcarbonara1")
+    expect(page.locator("h1.r-title")).to_have_text("Spaghetti alla carbonara", timeout=5000)
+    expect(page.locator("a.orig")).to_have_count(0)
+    page.goto(URL + "#modifica-rlink1")
+    expect(page.locator("#ed-link")).to_have_value("https://www.example.it/torta", timeout=5000)
+    assert page.locator("#ed-link").get_attribute("type") == "url"
+    page.fill("#ed-link", "")
+    page.click("[data-act='save']")
+    expect(page.locator("h1.r-title")).to_have_text("Torta con il link", timeout=5000)
+    expect(page.locator("a.orig")).to_have_count(0)
+    assert page.evaluate("window.__mockStore.get('ricette/rlink1').link") == ""
+    page.context.close()
+
+
+TASKS["originale"] = task_originale
+
+
 def main():
     wanted = sys.argv[1:] or list(TASKS)
     with sync_playwright() as p:

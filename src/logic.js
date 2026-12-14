@@ -148,7 +148,7 @@
     { key: "spuntino", label: "Spuntino" },
     { key: "cena", label: "Cena" },
   ];
-  const SOURCES = ["testo", "screenshot", "testo+screenshot", "claude", "manuale"];
+  const SOURCES = ["testo", "screenshot", "testo+screenshot", "claude", "gemini", "manuale"];
 
   const COURSE_WORDS = [
     [/colazione|breakfast/, "Colazione"], [/antipast|appetizer|starter/, "Antipasto"],
@@ -655,6 +655,18 @@
     return list.slice().sort(by);
   }
 
+  // The page or post a recipe came from: only a web address, so the link can never run anything.
+  function webLink(v) {
+    const s = typeof v === "string" ? v.trim() : "";
+    if (!s || s.length > 2000) return "";
+    try {
+      const u = new URL(s);
+      return u.protocol === "https:" || u.protocol === "http:" ? s : "";
+    } catch (e) {
+      return "";
+    }
+  }
+
   function normalizeRecipe(raw, now) {
     const r = raw && typeof raw === "object" ? raw : {};
     const out = {};
@@ -676,6 +688,7 @@
     out.rating = normRating(r.rating);
     out.source = SOURCES.includes(r.source) ? r.source : "manuale";
     out.sourceText = String(r.sourceText == null ? "" : r.sourceText).slice(0, 20000);
+    out.link = webLink(r.link);
     out.createdAt = Number.isFinite(r.createdAt) ? r.createdAt : now;
     out.updatedAt = now;
     return out;

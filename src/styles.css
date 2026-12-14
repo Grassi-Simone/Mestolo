@@ -261,6 +261,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 .wmeal b{color:var(--yellow)}
 .wmeal p{margin:0}
 .week-table{display:none}
+.orig-p{margin:4px 0 0}
+.orig{font-weight:600}
 .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;padding-block:8px}
 .day{display:grid;justify-items:center;gap:1px;padding:8px 0 6px;border-radius:14px;border:1.5px solid var(--line);background:var(--bg);min-height:64px}
 .day b{font-family:var(--display);font-size:20px;line-height:1.1}

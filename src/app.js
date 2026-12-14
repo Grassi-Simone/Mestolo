@@ -396,6 +396,7 @@
       (w ? '<button class="icon-btn' + (r.favorite ? " fav-on" : "") + '" data-act="fav" aria-pressed="' + (r.favorite ? "true" : "false") + '" aria-label="Preferita">' + icon("heart", r.favorite ? "fill" : "") + "</button>" : "") +
       '</div></div><div class="wrap d-body"><header><p class="course-tag">' + esc(r.course) + '</p><h1 class="r-title">' + esc(r.title) + "</h1>" +
       (r.author ? '<p class="by">di <a href="#autore-' + esc(L.authorKey(r.author)) + '">' + esc(r.author) + "</a></p>" : "") +
+      (r.link ? '<p class="orig-p"><a class="link orig" href="' + esc(r.link) + '" target="_blank" rel="noopener">Apri l\'originale</a></p>' : "") +
       (w ? starsHTML(r, true) : r.rating ? starsHTML(r, false) : "") + '<ul class="facts">' +
       facts.join("") + "</ul></header>" +
       (w || r.steps.length
@@ -739,6 +740,7 @@
       '<div class="ed-photo" id="ed-photo"></div>' +
       '<label class="field"><span>Titolo</span><input id="ed-title" value="' + esc(x.title) + '" placeholder="Es. Pasta e ceci" autocomplete="off"></label>' +
       '<label class="field"><span>Autore</span><input id="ed-author" list="authors-dl" value="' + esc(x.author || "") + '" placeholder="Chi ha creato la ricetta" autocomplete="off"></label>' + authorsDatalist() +
+      '<label class="field"><span>Link d\'origine</span><input id="ed-link" type="url" inputmode="url" autocomplete="off" spellcheck="false" value="' + esc(x.link || "") + '" placeholder="https://…"></label>' +
       '<div class="row3"><label class="field"><span>Portata</span><select id="ed-course">' + opts(L.COURSES, x.course) + "</select></label>" +
       '<label class="field"><span>Porzioni</span><input id="ed-serv" inputmode="numeric" value="' + num(x.servings) + '"></label></div>' +
       '<div class="row2"><label class="field"><span>Preparazione (min)</span><input id="ed-prep" inputmode="numeric" value="' + num(x.prepMin) + '"></label>' +
@@ -839,6 +841,7 @@
       steps: $$(".ed-step-t").map((t) => t.value),
       nutrition: { kcal: val("#ed-kcal"), protein: val("#ed-pro"), carbs: val("#ed-carb"), fat: val("#ed-fat"), sugars: val("#ed-sug"), fiber: val("#ed-fib"), salt: val("#ed-salt") },
       notes: val("#ed-notes"),
+      link: val("#ed-link"),
     };
   }
 

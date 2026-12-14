@@ -414,3 +414,12 @@ test("normalizeRecipe keeps the Claude source", () => {
   assert.equal(L.normalizeRecipe({ title: "Torta", source: "claude" }, 1).source, "claude");
 });
 
+
+test("normalizeRecipe keeps a web link and drops anything else", () => {
+  const n = (link) => L.normalizeRecipe({ title: "T", link }, 1).link;
+  assert.equal(n(" https://www.instagram.com/reel/C1x/ "), "https://www.instagram.com/reel/C1x/");
+  assert.equal(n("http://www.example.it/r"), "http://www.example.it/r");
+  for (const bad of ["javascript:alert(1)", "non è un link", undefined, "https://e.it/" + "a".repeat(3000)]) assert.equal(n(bad), "", String(bad));
+});
+
+test("gemini is a known source", () => assert.equal(L.normalizeRecipe({ title: "T", source: "gemini" }, 1).source, "gemini"));
