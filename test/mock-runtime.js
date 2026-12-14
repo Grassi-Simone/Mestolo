@@ -196,7 +196,36 @@
     isOwner: async () => !ro, canEdit: async () => !ro, can: async () => !ro,
     id: async () => "u1", me: async () => ({ id: "u1", name: "" }), profiles: async () => ({}),
   };
-  const ns = { db: opts.signedOut ? null : { doc: docRef, collection: colRef }, assets: ro ? null : assets, user };
+  // Shares waiting on the phone (src/runtime/inbox.js): opts.inbox lists them; a file's blob is made from its
+  // data, a string or a data: URL. window.__inbox shows what is left.
+  const blobOf = (f) => {
+    const d = f.data == null ? "" : String(f.data);
+    if (!d.startsWith("data:")) return new Blob([d], { type: f.type });
+    const bin = atob(d.slice(d.indexOf(",") + 1));
+    return new Blob([Uint8Array.from(bin, (ch) => ch.charCodeAt(0))], { type: f.type });
+  };
+  const shares = (opts.inbox || []).map((it) =>
+    Object.assign({ title: "", text: "", url: "" }, it, {
+      files: (it.files || []).map((f) => {
+        const blob = blobOf(f);
+        return { name: f.name, type: f.type, size: f.size == null ? blob.size : f.size, blob };
+      }),
+    })
+  );
+  window.__inbox = shares;
+  const inbox = {
+    list: async () => shares.slice().sort((a, b) => a.at - b.at),
+    save: async (item) => {
+      const i = shares.findIndex((x) => x.id === item.id);
+      if (i >= 0) shares[i] = item;
+      else shares.push(item);
+    },
+    remove: async (id) => {
+      const i = shares.findIndex((x) => x.id === id);
+      if (i >= 0) shares.splice(i, 1);
+    },
+  };
+  const ns = { db: opts.signedOut ? null : { doc: docRef, collection: colRef }, assets: ro ? null : assets, user, inbox };
   window.MestoloRuntime = {
     use: (name) => new Promise((r) => setTimeout(() => r(ns[name] || null), 20)),
   };

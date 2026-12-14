@@ -240,7 +240,68 @@ def task_share(browser):
     srv.close()
 
 
-TASKS = {"install": task_install, "offline": task_offline, "update": task_update, "backup": task_backup, "share": task_share}
+SHARE_FORM = """async () => {
+  const c = document.createElement("canvas"); c.width = 1; c.height = 1;
+  const png = await new Promise((res) => c.toBlob(res, "image/png"));
+  const f = document.createElement("form");
+  f.id = "share-form"; f.action = "condividi"; f.method = "post"; f.enctype = "multipart/form-data";
+  const t = document.createElement("input"); t.name = "text"; t.value = "Ricetta di prova https://www.example.it/r";
+  const m = document.createElement("input"); m.type = "file"; m.name = "media";
+  const dt = new DataTransfer(); dt.items.add(new File([png], "foto.png", {type: "image/png"})); m.files = dt.files;
+  f.append(t, m); document.body.append(f);
+}"""
+
+INBOX = """async () => {
+  const c = await caches.open("condivisioni");
+  const metas = [];
+  for (const k of await c.keys()) if (k.url.endsWith(".json")) metas.push(await (await c.match(k)).json());
+  const box = await MestoloRuntime.use("inbox");
+  const list = await box.list();
+  return {metas: metas.map((m) => [m.text, m.files.map((f) => f.type)]),
+          list: list.map((x) => [x.text, x.files.map((f) => f.blob.type + " " + (f.blob.size > 0))])};
+}"""
+
+
+def task_condividi(browser):
+    # Mestolo is in Android's Share menu: the share is a form POST the service worker keeps, and it survives an update.
+    a = pathlib.Path(tempfile.mkdtemp())
+    b = pathlib.Path(tempfile.mkdtemp())
+    shutil.copytree(DIST, a, dirs_exist_ok=True)
+    shutil.copytree(DIST, b, dirs_exist_ok=True)
+    version = re.search(r'window\.MESTOLO_VERSION = "([^"]+)"', (DIST / "index.html").read_text()).group(1)
+    for name in ("index.html", "sw.js"):
+        p = b / name
+        p.write_text(p.read_text().replace(version, "versione-b"))
+    srv = Server(a)
+    ctx, page = new_page(browser)
+    open_controlled(page, srv.base)
+    cdp = ctx.new_cdp_session(page)
+    manifest = json.loads(cdp.send("Page.getAppManifest")["data"])
+    assert manifest.get("share_target") == {
+        "action": "./condividi", "method": "POST", "enctype": "multipart/form-data",
+        "params": {"title": "title", "text": "text", "url": "url", "files": [{"name": "media", "accept": ["image/*", "video/*"]}]}}, manifest.get("share_target")
+    page.evaluate(SHARE_FORM)
+    with page.expect_navigation():
+        page.evaluate("document.getElementById('share-form').submit()")
+    page.wait_for_url(re.compile(r"#condividi$"), timeout=10000)
+    want = {"metas": [["Ricetta di prova https://www.example.it/r", ["image/png"]]],
+            "list": [["Ricetta di prova https://www.example.it/r", ["image/png true"]]]}
+    page.wait_for_function("!!window.MestoloRuntime", timeout=10000)
+    got = page.evaluate(INBOX)
+    assert got == want, got
+    page.close()
+    srv.directory = str(b)
+    again = ctx.new_page()
+    again.goto(srv.base + "#impostazioni")
+    expect(again.locator("#set-version")).to_contain_text("versione-b", timeout=20000)
+    got = again.evaluate(INBOX)
+    assert got == want, got
+    ctx.close()
+    srv.close()
+
+
+TASKS = {"install": task_install, "offline": task_offline, "update": task_update, "backup": task_backup, "share": task_share,
+         "condividi": task_condividi}
 
 
 def main():

@@ -174,7 +174,36 @@ def task_foto(browser, base):
     ctx.close()
 
 
-TASKS = {"db": task_db, "foto": task_foto}
+def task_inbox(browser, base):
+    # What other apps share waits in the "condivisioni" cache, in order, with its files, until the app removes it.
+    ctx, page = new_page(browser, base)
+    r = page.evaluate("""async () => {
+      const c = document.createElement("canvas"); c.width = 1; c.height = 1;
+      const png = await new Promise((res) => c.toBlob(res, "image/png"));
+      const box = MestoloInbox.create(caches, new URL("./", location.href).href);
+      await box.save({id: "sb", at: 2000, title: "", text: "secondo", url: "", files: []});
+      await box.save({id: "sa", at: 1000, title: "Torta", text: "primo", url: "https://www.example.it/r", files: [
+        {name: "vecchio.png", type: "image/png", size: png.size, blob: png}, {name: "altro.png", type: "image/png", size: png.size, blob: png}]});
+      await box.save({id: "sa", at: 1000, title: "Torta", text: "primo", url: "https://www.example.it/r", files: [
+        {name: "foto.png", type: "image/png", size: png.size, blob: png}]});
+      const list = await box.list();
+      const f = list[0].files[0];
+      const out = {ids: list.map((x) => x.id), first: [list[0].title, list[0].text, list[0].url], files: list[0].files.length,
+                   name: f.name, type: f.type, size: f.size === png.size, blobType: f.blob.type, blobSize: f.blob.size === png.size};
+      await box.remove("sa");
+      out.after = (await box.list()).map((x) => x.id);
+      out.keys = (await (await caches.open("condivisioni")).keys()).map((k) => k.url.split("/condivisioni/")[1]).sort();
+      return out;
+    }""")
+    assert r == {"ids": ["sa", "sb"], "first": ["Torta", "primo", "https://www.example.it/r"], "files": 1, "name": "foto.png",
+                 "type": "image/png", "size": True, "blobType": "image/png", "blobSize": True, "after": ["sb"], "keys": ["sb.json"]}, r
+    page.reload()
+    r = page.evaluate("""async () => (await MestoloInbox.create(caches, new URL("./", location.href).href).list()).map((x) => [x.id, x.text])""")
+    assert r == [["sb", "secondo"]], r
+    ctx.close()
+
+
+TASKS = {"db": task_db, "foto": task_foto, "inbox": task_inbox}
 
 
 def main():

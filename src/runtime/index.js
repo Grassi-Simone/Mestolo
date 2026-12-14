@@ -24,6 +24,7 @@
       validate: (text) => window.MestoloBackup.validate(text),
     }),
     user: async () => user,
+    inbox: async () => (window.caches && window.MestoloInbox ? window.MestoloInbox.create(window.caches, new URL("./", location.href).href) : null),
   };
   window.MestoloRuntime = {
     use: (name) => (services[name] ? services[name]() : Promise.resolve(null)),

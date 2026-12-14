@@ -8,7 +8,7 @@ const at = (p) => new URL(p, import.meta.url);
 const read = (p) => fs.readFileSync(at(p), "utf8");
 
 // The runtime modules depend on each other in this order; missing ones are skipped.
-const RUNTIME = ["db.js", "assets.js", "backup.js", "index.js"];
+const RUNTIME = ["db.js", "assets.js", "backup.js", "inbox.js", "settings.js", "gemini.js", "index.js"];
 const FONTS = [
   ["Gabarito", 600, "gabarito-latin-600-normal.woff2"],
   ["Gabarito", 700, "gabarito-latin-700-normal.woff2"],
@@ -75,6 +75,10 @@ fs.mkdirSync(at("./dist/"), { recursive: true });
 fs.writeFileSync(at("./dist/index.html"), html);
 if (fs.existsSync(publicDir)) fs.cpSync(publicDir, at("./dist/").pathname, { recursive: true });
 const precache = ["./", ...publicFiles.filter((f) => !f.endsWith(".txt"))];
-const sw = read("./public/sw.js").replace('"__VERSION__"', JSON.stringify(VERSION)).replace("/* __PRECACHE__ */ []", JSON.stringify(precache));
+const sw = read("./public/sw.js")
+  .replace('"__VERSION__"', JSON.stringify(VERSION))
+  .replace("/* __PRECACHE__ */ []", JSON.stringify(precache))
+  .replace("/* __INBOX__ */", () => read("./src/runtime/inbox.js"));
+if (!sw.includes("MestoloInbox =")) throw new Error("sw.js: the inbox was not put in place");
 fs.writeFileSync(at("./dist/sw.js"), sw);
 console.log("dist/index.html", html.length, "bytes,", scripts.length, "scripts, version", VERSION);
