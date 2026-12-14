@@ -59,7 +59,7 @@
   } catch (e) {
     /* storage blocked: Recenti */
   }
-  let db = null, assets = null, user = null, backup = null;
+  let db = null, assets = null, user = null, backup = null, sample = null, settings = null;
   const rec = (id) => state.recipes.get(id);
   const sortedRecipes = () => L.sortRecipes(Array.from(state.recipes.values()), state.order);
 
@@ -918,11 +918,21 @@
     noContent: "Nella risposta di Claude non ci sono ingredienti né passaggi: chiedigli di riprovare.",
   };
 
-  // ---------- settings: backup and app version ----------
+  // ---------- settings: Gemini, backup and app version ----------
   function mountSettings() {
+    const cur = settings ? settings.get() : null;
     view.innerHTML =
-      '<header class="band"><div class="wrap"><h1>Impostazioni</h1><p class="band-sub">Il backup delle ricette e la versione dell\'app.</p></div></header>' +
+      '<header class="band"><div class="wrap"><h1>Impostazioni</h1><p class="band-sub">Gemini, il backup delle ricette e la versione dell\'app.</p></div></header>' +
       '<div class="wrap"><div class="settings">' +
+      (cur
+        ? '<section class="sec"><h2>Importazione con Gemini</h2>' +
+          '<p class="hint">Gemini trascrive le ricette che condividi da YouTube, Instagram, Facebook e dai siti. La chiave si crea gratis in Google AI Studio, resta su questo telefono e non finisce mai nei backup.</p>' +
+          '<label class="field"><span>Chiave di Gemini</span><input id="set-key" type="password" autocomplete="off" spellcheck="false" value="' + esc(cur.key) + '"></label>' +
+          '<label class="field"><span>Indirizzo del ponte</span><input id="set-ponte" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…" value="' + esc(cur.ponte) + '"></label>' +
+          '<p class="hint">Il ponte legge le pagine dei siti di ricette.</p>' +
+          '<div class="set-actions"><button class="btn" data-act="settings-save">' + icon("check") + 'Salva</button><button class="btn primary" data-act="key-test">Prova</button></div>' +
+          '<p id="set-out" class="hint" role="status"></p></section>'
+        : "") +
       (backup
         ? '<section class="sec"><h2>Backup</h2><p id="set-backup">' + esc(lastBackupText()) + "</p>" +
           '<p class="hint">Il file contiene ricette, piani, spesa e foto. Salvalo su Drive dal menu che si apre.</p>' +
@@ -943,6 +953,64 @@
       () => {}
     );
   }
+  function saveSettings(announce) {
+    if (!settings) return;
+    settings.set({ key: $("#set-key").value.trim(), ponte: $("#set-ponte").value.trim() });
+    if (announce) $("#set-out").textContent = "Salvato su questo telefono.";
+  }
+
+  // The bridge answers {ok, …} for any address it is asked to read.
+  async function ponteGet(base, target, ms) {
+    const u = new URL(base);
+    u.searchParams.set("url", target);
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), ms || 20000);
+    try {
+      const res = await fetch(u.href, { signal: ctl.signal });
+      const data = await res.json();
+      if (!data || typeof data.ok !== "boolean") throw new Error("not the bridge");
+      return data;
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  async function testKey() {
+    if (!settings) return;
+    saveSettings(false);
+    const out = $("#set-out");
+    out.textContent = "Provo la chiave…";
+    const lines = [];
+    let keyWorks = false;
+    try {
+      if (!sample) throw { code: "failed" };
+      const r = await sample.ping();
+      lines.push("La chiave funziona: risponde " + r.model + ".");
+      keyWorks = true;
+    } catch (e) {
+      const code = e && e.code;
+      keyWorks = code === "rate_limited";
+      lines.push(
+        code === "no_key" ? "Incolla prima la chiave." :
+        code === "bad_key" ? "La chiave non è valida: copiala di nuovo da Google AI Studio." :
+        code === "rate_limited" ? "La chiave funziona, ma per oggi le richieste gratuite sono finite." :
+        code === "network" ? "Non riesco a raggiungere Gemini: controlla la connessione." :
+        "Gemini non risponde: riprova tra qualche minuto."
+      );
+    }
+    if (keyWorks) {
+      lines.push(
+        (await sample.youtubeOk())
+          ? "Descrizioni di YouTube: attive."
+          : "Descrizioni di YouTube: non attive. Per averle attiva la YouTube Data API v3 nel progetto Google della chiave."
+      );
+    }
+    const ponte = settings.get().ponte;
+    if (!ponte) lines.push("Senza l'indirizzo del ponte i link dei siti non si leggono.");
+    else lines.push(await ponteGet(ponte, "https://www.example.com/", 15000).then(() => "Il ponte risponde.", () => "Il ponte non risponde: controlla l'indirizzo."));
+    if ($("#set-out") === out) out.textContent = lines.join("\n");
+  }
+
   // ---------- backup: one file with everything, a reminder after a week ----------
   const BACKUP_KEY = "mestolo-last-backup";
   function lastBackupDays() {
@@ -1614,6 +1682,8 @@
   // ---------- actions ----------
   const ACTIONS = {
     "backup-export": () => exportBackup(),
+    "settings-save": () => saveSettings(true),
+    "key-test": () => testKey(),
     "close-sheet": () => closeSheet(),
     "confirm-ok": () => closeSheet(true),
     back: () => go("ricette"),
@@ -1915,11 +1985,13 @@
       state.mode = "noruntime";
       return mount();
     }
-    const got = await Promise.all(["db", "assets", "user", "backup"].map((n) => Promise.resolve(c.use(n)).catch(() => null)));
+    const got = await Promise.all(["db", "assets", "user", "backup", "sample", "settings"].map((n) => Promise.resolve(c.use(n)).catch(() => null)));
     db = got[0];
     assets = got[1];
     user = got[2];
     backup = got[3];
+    sample = got[4];
+    settings = got[5];
     if (!db) {
       state.mode = "signedout";
       return mount();

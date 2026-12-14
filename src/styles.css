@@ -88,7 +88,7 @@ button{cursor:pointer}
 .icon-btn{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;border:0;background:var(--surface);color:var(--ink);flex:none}
 .icon-btn.sm{width:40px;height:40px;background:transparent;color:var(--muted)}
 .link{background:none;border:0;padding:8px 0;color:var(--sec);font-weight:600;text-decoration:underline;text-underline-offset:3px}
-input[type=text],input[type=search],input[type=password],input:not([type]),select,textarea{width:100%;font-size:16px;min-height:46px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg)}
+input[type=text],input[type=search],input[type=password],input[type=url],input:not([type]),select,textarea{width:100%;font-size:16px;min-height:46px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg)}
 textarea{min-height:auto;resize:vertical;line-height:1.45}
 input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 .field{display:grid;gap:6px;font-weight:600;font-size:15px}
@@ -262,6 +262,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 .wmeal p{margin:0}
 .week-table{display:none}
 .orig-p{margin:4px 0 0}
+#set-out{white-space:pre-line}
 .orig{font-weight:600}
 .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;padding-block:8px}
 .day{display:grid;justify-items:center;gap:1px;padding:8px 0 6px;border-radius:14px;border:1.5px solid var(--line);background:var(--bg);min-height:64px}

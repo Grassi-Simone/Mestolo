@@ -225,7 +225,40 @@
       if (i >= 0) shares.splice(i, 1);
     },
   };
-  const ns = { db: opts.signedOut ? null : { doc: docRef, collection: colRef }, assets: ro ? null : assets, user, inbox };
+  // Settings on the phone: opts.settings gives the starting values; window.__settings shows what was saved.
+  const settings = {
+    get: () => Object.assign({}, window.__settings),
+    set: (v) => {
+      for (const k of ["key", "model", "lite", "ponte"]) if (v && v[k] != null) window.__settings[k] = String(v[k]).trim();
+    },
+  };
+  window.__settings = Object.assign({ key: "", model: "gemini-3.8-flash", lite: "gemini-3.5-flash-lite", ponte: "" }, opts.settings);
+  // Gemini: opts.gemini.replies are answered in order (the last one repeats; {throw} fails with that error),
+  // youtube is what youtubeInfo gives (null: no YouTube API), ping is the key test's answer.
+  const g = opts.gemini || {};
+  const replies = (g.replies || []).slice();
+  window.__geminiCalls = [];
+  const sample = {
+    json: async (prompt, o) => {
+      const op = o || {};
+      window.__geminiCalls.push({ prompt, images: (op.images || []).length, video: op.video ? { type: op.video.type, size: op.video.size } : null, youtube: op.youtube || null });
+      await new Promise((r) => setTimeout(r, g.delayMs || 30));
+      const next = replies.length > 1 ? replies.shift() : replies[0];
+      if (!next) throw { code: "failed" };
+      if (next.model && op.onModel) op.onModel(next.model);
+      if (next.throw) throw Object.assign({}, next.throw);
+      return clone(next.model ? next.reply : next);
+    },
+    ping: async () => {
+      if (g.ping && g.ping.throw) throw Object.assign({}, g.ping.throw);
+      return g.ping || { ok: true, ms: 300, model: "gemini-3.8-flash" };
+    },
+    models: async () => ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
+    youtubeInfo: async () => (g.youtube ? clone(g.youtube) : null),
+    youtubeOk: async () => g.youtube != null,
+    limits: () => ({ inlineBytes: g.inlineBytes || 14 * 1024 * 1024, images: 10 }),
+  };
+  const ns = { db: opts.signedOut ? null : { doc: docRef, collection: colRef }, assets: ro ? null : assets, user, inbox, sample, settings };
   window.MestoloRuntime = {
     use: (name) => new Promise((r) => setTimeout(() => r(ns[name] || null), 20)),
   };

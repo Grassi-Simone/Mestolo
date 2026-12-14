@@ -137,20 +137,30 @@ def task_clipboard(browser, base):
     ctx.close()
 
 
-def task_cleanup(browser, base):
-    """Gemini's key and model, saved by an earlier version, are forgotten; the rest stays."""
+def task_chiave(browser, base):
+    """The Gemini key saved in Settings stays on the phone after a reload and never goes into the backup."""
     ctx, page = new_page(browser, base)
     page.goto(base + "#impostazioni")
-    page.evaluate("localStorage.setItem('gemini-key', 'CHIAVE-DI-PROVA'); localStorage.setItem('gemini-model', 'gemini-flash-latest'); localStorage.setItem('mestolo-last-backup', '1765000000000')")
+    page.fill("#set-key", "CHIAVE-DI-PROVA")
+    page.fill("#set-ponte", "https://ponte.example/")
+    page.click("[data-act='settings-save']")
+    expect(page.locator("#set-out")).to_have_text("Salvato su questo telefono.")
     page.reload()
-    expect(page.locator("#set-version")).to_be_visible(timeout=8000)
-    kept = page.evaluate("[localStorage.getItem('gemini-key'), localStorage.getItem('gemini-model'), localStorage.getItem('mestolo-last-backup')]")
-    assert kept == [None, None, "1765000000000"], kept
-    expect(page.locator("#set-key")).to_have_count(0)
+    expect(page.locator("#set-key")).to_have_value("CHIAVE-DI-PROVA", timeout=8000)
+    expect(page.locator("#set-ponte")).to_have_value("https://ponte.example/")
+    kept = page.evaluate("[localStorage.getItem('gemini-key'), localStorage.getItem('ponte-url')]")
+    assert kept == ["CHIAVE-DI-PROVA", "https://ponte.example/"], kept
+    text = page.evaluate("""async () => {
+      const s = await MestoloDB.open("mestolo");
+      await s.doc("ricette/rchiave").set({title: "Torta della chiave", course: "Dolce", servings: 2, ingredients: [], steps: [], createdAt: 1, updatedAt: 1});
+      const b = await MestoloRuntime.use("backup");
+      return await (await b.export()).blob.text();
+    }""")
+    assert "Torta della chiave" in text and "CHIAVE-DI-PROVA" not in text and "ponte.example" not in text, text[:300]
     ctx.close()
 
 
-TASKS = {"flow": task_flow, "clipboard": task_clipboard, "cleanup": task_cleanup}
+TASKS = {"flow": task_flow, "clipboard": task_clipboard, "chiave": task_chiave}
 
 
 def main():

@@ -555,9 +555,10 @@ TASKS = {"5": task5, "6": task6, "7": task7, "8": task8, "9": task9, "10": task1
 def task_settings(browser):
     s = open_page(browser, hash_="#impostazioni")
     expect(s.locator("#set-version")).to_be_visible(timeout=5000)
-    expect(s.locator("#set-key")).to_have_count(0)
+    # Gemini is back for the shares (14 December): key and bridge address, no model to type.
+    expect(s.locator("h2", has_text="Importazione con Gemini")).to_be_visible()
+    expect(s.locator("#set-key")).to_have_count(1)
     expect(s.locator("#set-model")).to_have_count(0)
-    assert "Gemini" not in s.locator("body").inner_text()
     shot(s, "impostazioni")
     s.context.close()
     page = open_page(browser)
@@ -1337,6 +1338,12 @@ def task_barra_settimana(browser):
 TASKS["barra-settimana"] = task_barra_settimana
 
 
+def field_look(page, sel):
+    # The look a text field shares with the others: height, corners, border and font size.
+    return page.evaluate("""(sel) => { const s = getComputedStyle(document.querySelector(sel));
+      return [s.minHeight, s.borderRadius, s.borderTopWidth, s.fontSize]; }""", sel)
+
+
 def task_originale(browser):
     # The link a recipe came from opens the original post or page; Modifica changes it.
     extra = {"rlink1": {"title": "Torta con il link", "course": "Dolce", "servings": 4, "ingredients": [], "steps": ["Mescola."],
@@ -1352,6 +1359,7 @@ def task_originale(browser):
     page.goto(URL + "#modifica-rlink1")
     expect(page.locator("#ed-link")).to_have_value("https://www.example.it/torta", timeout=5000)
     assert page.locator("#ed-link").get_attribute("type") == "url"
+    assert field_look(page, "#ed-link") == field_look(page, "#ed-title"), (field_look(page, "#ed-link"), field_look(page, "#ed-title"))
     page.fill("#ed-link", "")
     page.click("[data-act='save']")
     expect(page.locator("h1.r-title")).to_have_text("Torta con il link", timeout=5000)
@@ -1361,6 +1369,65 @@ def task_originale(browser):
 
 
 TASKS["originale"] = task_originale
+
+
+def task_impostazioni_gemini(browser):
+    # The Gemini key and the bridge address are saved on the phone; "Prova" checks the key, YouTube and the bridge.
+    gemini = {"youtube": {"title": "Torta", "channel": "Canale di prova", "description": "Dosi: 3 uova"},
+              "ping": {"ok": True, "ms": 420, "model": "gemini-3.8-flash"}}
+    page = open_page(browser, hash_="#impostazioni", opts={"gemini": gemini})
+    expect(page.locator("#set-key")).to_be_visible(timeout=5000)
+    assert page.locator("#set-key").get_attribute("type") == "password"
+    assert page.locator("#set-ponte").get_attribute("type") == "url"
+    assert field_look(page, "#set-ponte") == field_look(page, "#set-key"), (field_look(page, "#set-ponte"), field_look(page, "#set-key"))
+    page.fill("#set-key", "CHIAVE-DI-PROVA")
+    page.fill("#set-ponte", "https://ponte.example/")
+    page.click("[data-act='settings-save']")
+    out = page.locator("#set-out")
+    expect(out).to_have_text("Salvato su questo telefono.")
+    saved = page.evaluate("window.__settings")
+    assert saved["key"] == "CHIAVE-DI-PROVA" and saved["ponte"] == "https://ponte.example/", saved
+    asked = []
+
+    def bridge(route):
+        asked.append(route.request.url)
+        route.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body='{"ok": true, "status": 200}')
+
+    page.route("https://ponte.example/**", bridge)
+    page.click("[data-act='key-test']")
+    expect(out).to_contain_text("La chiave funziona: risponde gemini-3.8-flash.", timeout=5000)
+    expect(out).to_contain_text("Descrizioni di YouTube: attive.")
+    expect(out).to_contain_text("Il ponte risponde.", timeout=5000)
+    assert asked == ["https://ponte.example/?url=https%3A%2F%2Fwww.example.com%2F"], asked
+    shot(page, "impostazioni-gemini")
+    page.fill("#set-ponte", "")
+    page.click("[data-act='key-test']")
+    expect(out).to_contain_text("Senza l'indirizzo del ponte i link dei siti non si leggono.", timeout=5000)
+    page.context.close()
+
+    # A wrong key says so and skips YouTube; a bridge that answers something else is not the bridge.
+    gemini = {"youtube": None, "ping": {"throw": {"code": "bad_key"}}}
+    page = open_page(browser, hash_="#impostazioni", opts={"gemini": gemini, "settings": {"key": "SBAGLIATA", "ponte": "https://ponte.example/"}})
+    expect(page.locator("#set-key")).to_have_value("SBAGLIATA", timeout=5000)
+    expect(page.locator("#set-ponte")).to_have_value("https://ponte.example/")
+    page.route("https://ponte.example/**", lambda r: r.fulfill(status=200, content_type="text/html", headers={"Access-Control-Allow-Origin": "*"}, body="<html></html>"))
+    page.click("[data-act='key-test']")
+    out = page.locator("#set-out")
+    expect(out).to_contain_text("La chiave non è valida: copiala di nuovo da Google AI Studio.", timeout=5000)
+    expect(out).to_contain_text("Il ponte non risponde: controlla l'indirizzo.", timeout=5000)
+    expect(out).not_to_contain_text("YouTube")
+    page.context.close()
+
+    # A valid key without the YouTube Data API says how to turn it on.
+    page = open_page(browser, hash_="#impostazioni", opts={"gemini": {"youtube": None}, "settings": {"key": "CHIAVE-DI-PROVA"}})
+    expect(page.locator("#set-key")).to_have_value("CHIAVE-DI-PROVA", timeout=5000)
+    page.click("[data-act='key-test']")
+    expect(page.locator("#set-out")).to_contain_text(
+        "Descrizioni di YouTube: non attive. Per averle attiva la YouTube Data API v3 nel progetto Google della chiave.", timeout=5000)
+    page.context.close()
+
+
+TASKS["impostazioni-gemini"] = task_impostazioni_gemini
 
 
 def main():
