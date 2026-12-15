@@ -193,11 +193,27 @@ test("youtubeInfo is null without the YouTube API", async () => {
   assert.equal(await make([{ throw: new TypeError("Failed to fetch") }], []).youtubeInfo("AbC123xyz_0"), null);
 });
 
-test("youtubeOk asks for one popular video with the key", async () => {
+test("youtubeOk asks for one popular video with the key, and says what Google answered", async () => {
   const calls = [];
-  assert.equal(await make([{ body: { items: [] } }], calls).youtubeOk(), true);
+  assert.deepEqual(await make([{ body: { items: [] } }], calls).youtubeOk(), { ok: true, google: "" });
   assert.equal(calls[0].url, "https://www.googleapis.com/youtube/v3/videos?part=id&chart=mostPopular&maxResults=1");
-  assert.equal(await make([{ status: 403 }], []).youtubeOk(), false);
+  const blocked = { error: { code: 403, message: "Requests to this API are blocked.", status: "PERMISSION_DENIED", details: [{ reason: "API_KEY_SERVICE_BLOCKED" }] } };
+  assert.deepEqual(await make([{ status: 403, body: blocked }], []).youtubeOk(), { ok: false, google: "403 PERMISSION_DENIED, API_KEY_SERVICE_BLOCKED" });
+  assert.deepEqual(await make([{ throw: new TypeError("Failed to fetch") }], []).youtubeOk(), { ok: false, google: "" });
+});
+
+test("an error carries Google's code: the status and Google's own words, never its free text", async () => {
+  const body = { error: { code: 401, message: "Request had invalid authentication credentials. Expected OAuth 2 access token CHIAVE-SEGRETA",
+    status: "UNAUTHENTICATED", details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: "ACCESS_TOKEN_TYPE_UNSUPPORTED",
+    metadata: { service: "generativelanguage.googleapis.com" } }, { reason: "ACCESS_TOKEN_TYPE_UNSUPPORTED" }, { reason: "not a code" }] } };
+  const err = await make([{ status: 401, body: body }], []).ping().catch((e) => e);
+  assert.equal(err.code, "bad_key");
+  assert.equal(err.google, "401 UNAUTHENTICATED, ACCESS_TOKEN_TYPE_UNSUPPORTED");
+  const busy = [0, 1, 2, 3].map(() => ({ status: 503, body: { error: { code: 503, status: "UNAVAILABLE" } } }));
+  assert.equal((await make(busy, []).ping().catch((e) => e)).google, "503 UNAVAILABLE");
+  assert.equal((await make([{ status: 400, body: "<html>no</html>" }], []).ping().catch((e) => e)).google, "400");
+  const list = await make([{ status: 404 }, { status: 403, body: { error: { status: "PERMISSION_DENIED" } } }], []).json("P").catch((e) => e);
+  assert.deepEqual([list.code, list.google], ["bad_key", "403 PERMISSION_DENIED"]);
 });
 
 test("parseResponse returns the object Gemini wrote", () => {

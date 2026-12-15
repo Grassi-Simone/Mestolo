@@ -1414,26 +1414,43 @@ def task_impostazioni_gemini(browser):
     expect(out).to_contain_text("Senza l'indirizzo del ponte i link dei siti non si leggono.", timeout=5000)
     page.context.close()
 
-    # A wrong key says so and skips YouTube; a bridge that answers something else is not the bridge.
-    gemini = {"youtube": None, "ping": {"throw": {"code": "bad_key"}}}
+    # A wrong key says so, with Google's code, and skips YouTube; a bridge that answers something else is not the bridge.
+    gemini = {"youtube": None, "ping": {"throw": {"code": "bad_key", "google": "401 UNAUTHENTICATED, ACCESS_TOKEN_TYPE_UNSUPPORTED"}}}
     page = open_page(browser, hash_="#impostazioni", opts={"gemini": gemini, "settings": {"key": "SBAGLIATA", "ponte": "https://ponte.example/"}})
     expect(page.locator("#set-key")).to_have_value("SBAGLIATA", timeout=5000)
     expect(page.locator("#set-ponte")).to_have_value("https://ponte.example/")
     page.route("https://ponte.example/**", lambda r: r.fulfill(status=200, content_type="text/html", headers={"Access-Control-Allow-Origin": "*"}, body="<html></html>"))
     page.click("[data-act='key-test']")
     out = page.locator("#set-out")
-    expect(out).to_contain_text("La chiave non è valida: copiala di nuovo da Google AI Studio.", timeout=5000)
-    expect(out).to_contain_text("Il ponte non risponde: controlla l'indirizzo.", timeout=5000)
+    expect(out).to_contain_text("La chiave non è valida: copiala di nuovo da Google AI Studio. (Google: 401 UNAUTHENTICATED, ACCESS_TOKEN_TYPE_UNSUPPORTED)", timeout=5000)
+    expect(out).to_contain_text("Il ponte non risponde: controlla l'indirizzo. (risposta 200)", timeout=5000)
     expect(out).not_to_contain_text("YouTube")
+    shot(page, "impostazioni-codice")
+    page.route("https://ponte.example/**", lambda r: r.abort())
+    page.click("[data-act='key-test']")
+    expect(out).to_contain_text("Il ponte non risponde: controlla l'indirizzo. (nessuna risposta)", timeout=5000)
     page.context.close()
 
     # A valid key without the YouTube Data API says how to turn it on.
-    page = open_page(browser, hash_="#impostazioni", opts={"gemini": {"youtube": None}, "settings": {"key": "CHIAVE-DI-PROVA"}})
+    page = open_page(browser, hash_="#impostazioni", opts={"gemini": {"youtube": None, "youtubeCode": "403 PERMISSION_DENIED, API_KEY_SERVICE_BLOCKED"},
+                                                           "settings": {"key": "CHIAVE-DI-PROVA"}})
     expect(page.locator("#set-key")).to_have_value("CHIAVE-DI-PROVA", timeout=5000)
     page.click("[data-act='key-test']")
     expect(page.locator("#set-out")).to_contain_text(
-        "Descrizioni di YouTube: non attive. Per averle attiva la YouTube Data API v3 nel progetto Google della chiave.", timeout=5000)
+        "Descrizioni di YouTube: non attive. Per averle attiva la YouTube Data API v3 nel progetto Google della chiave. (Google: 403 PERMISSION_DENIED, API_KEY_SERVICE_BLOCKED)",
+        timeout=5000)
     page.context.close()
+
+    # Without an answer from Google the line says so; a quota line keeps its code too.
+    for thrown, line in (({"code": "network"}, "Non riesco a raggiungere Gemini: controlla la connessione. (nessuna risposta da Google)"),
+                         ({"code": "rate_limited", "reason": "usage_limit", "google": "429 RESOURCE_EXHAUSTED"},
+                          "La chiave funziona, ma per oggi le richieste gratuite sono finite. (Google: 429 RESOURCE_EXHAUSTED)"),
+                         ({"code": "failed", "google": "400 INVALID_ARGUMENT"}, "Gemini non risponde: riprova tra qualche minuto. (Google: 400 INVALID_ARGUMENT)")):
+        page = open_page(browser, hash_="#impostazioni", opts={"gemini": {"youtube": {"title": "T"}, "ping": {"throw": thrown}}, "settings": {"key": "CHIAVE-DI-PROVA"}})
+        expect(page.locator("#set-key")).to_have_value("CHIAVE-DI-PROVA", timeout=5000)
+        page.click("[data-act='key-test']")
+        expect(page.locator("#set-out")).to_contain_text(line, timeout=5000)
+        page.context.close()
 
 
 TASKS["impostazioni-gemini"] = task_impostazioni_gemini

@@ -268,7 +268,7 @@
     },
     models: async () => ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
     youtubeInfo: async () => (g.youtube ? clone(g.youtube) : null),
-    youtubeOk: async () => g.youtube != null,
+    youtubeOk: async () => ({ ok: g.youtube != null, google: g.youtube != null ? "" : g.youtubeCode || "" }),
     limits: () => ({ inlineBytes: g.inlineBytes || 14 * 1024 * 1024, images: 10 }),
   };
   const ns = { db: opts.signedOut ? null : { doc: docRef, collection: colRef }, assets: ro ? null : assets, user, inbox, sample, settings };

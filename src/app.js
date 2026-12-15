@@ -1001,8 +1001,8 @@
     if (signal) signal.addEventListener("abort", stop, { once: true });
     try {
       const res = await fetch(u.href, { signal: ctl.signal });
-      const data = await res.json();
-      if (!data || typeof data.ok !== "boolean") throw new Error("not the bridge");
+      const data = await res.json().catch(() => null);
+      if (!data || typeof data.ok !== "boolean") throw Object.assign(new Error("not the bridge"), { status: res.status });
       return data;
     } finally {
       clearTimeout(t);
@@ -1025,24 +1025,34 @@
     } catch (e) {
       const code = e && e.code;
       keyWorks = code === "rate_limited";
+      // What Google answered goes after the sentence, so a screenshot says what went wrong.
+      const said = code === "network" ? " (nessuna risposta da Google)" : e && e.google ? " (Google: " + e.google + ")" : "";
       lines.push(
-        code === "no_key" ? "Incolla prima la chiave." :
+        (code === "no_key" ? "Incolla prima la chiave." :
         code === "bad_key" ? "La chiave non è valida: copiala di nuovo da Google AI Studio." :
         code === "rate_limited" ? "La chiave funziona, ma per oggi le richieste gratuite sono finite." :
         code === "network" ? "Non riesco a raggiungere Gemini: controlla la connessione." :
-        "Gemini non risponde: riprova tra qualche minuto."
+        "Gemini non risponde: riprova tra qualche minuto.") + (code === "no_key" ? "" : said)
       );
     }
     if (keyWorks) {
+      const yt = await sample.youtubeOk();
       lines.push(
-        (await sample.youtubeOk())
+        yt.ok
           ? "Descrizioni di YouTube: attive."
-          : "Descrizioni di YouTube: non attive. Per averle attiva la YouTube Data API v3 nel progetto Google della chiave."
+          : "Descrizioni di YouTube: non attive. Per averle attiva la YouTube Data API v3 nel progetto Google della chiave." + (yt.google ? " (Google: " + yt.google + ")" : "")
       );
     }
     const ponte = settings.get().ponte;
     if (!ponte) lines.push("Senza l'indirizzo del ponte i link dei siti non si leggono.");
-    else lines.push(await ponteGet(ponte, "https://www.example.com/", 15000).then(() => "Il ponte risponde.", () => "Il ponte non risponde: controlla l'indirizzo."));
+    else {
+      lines.push(
+        await ponteGet(ponte, "https://www.example.com/", 15000).then(
+          () => "Il ponte risponde.",
+          (e) => "Il ponte non risponde: controlla l'indirizzo." + (e && e.status ? " (risposta " + e.status + ")" : " (nessuna risposta)")
+        )
+      );
+    }
     if ($("#set-out") === out) out.textContent = lines.join("\n");
   }
 

@@ -49,6 +49,17 @@
     return { code: "failed", status: status };
   }
 
+  // What Google answered, for the person to read in Settings: the HTTP status and Google's own code words
+  // (UNAUTHENTICATED, API_KEY_INVALID, …). Never the free text of the message.
+  function googleCode(status, body) {
+    const e = body && typeof body === "object" ? body.error : null;
+    const words = [];
+    if (e && typeof e.status === "string") words.push(e.status);
+    for (const d of e && Array.isArray(e.details) ? e.details : []) if (d && typeof d.reason === "string") words.push(d.reason);
+    const codes = Array.from(new Set(words.filter((w) => /^[A-Z][A-Z0-9_]{2,60}$/.test(w))));
+    return String(status) + (codes.length ? " " + codes.join(", ") : "");
+  }
+
   // The newest stable "gemini-<n>-flash" and "gemini-<n>-flash-lite": no previews, no experiments, no other families.
   function pickModels(names) {
     const best = (suffix) => {
@@ -131,6 +142,7 @@
         const data = await res.json().catch(() => null);
         if (res.ok) return data;
         const err = errorFor(res.status, data);
+        err.google = googleCode(res.status, data);
         const busy = err.code === "busy";
         const plan = busy && patient ? busyWaits : waits;
         if ((busy || (err.code === "rate_limited" && !err.reason)) && attempt < plan.length) {
@@ -204,9 +216,11 @@
         signal
       ).catch(tooBig);
       if (!start.ok) {
-        const err = errorFor(start.status, await start.json().catch(() => null));
+        const data = await start.json().catch(() => null);
+        const err = errorFor(start.status, data);
+        err.google = googleCode(start.status, data);
         if (err.code === "bad_key" || err.code === "rate_limited") throw err;
-        throw { code: "video_too_big" };
+        throw { code: "video_too_big", google: err.google };
       }
       const at = start.headers && start.headers.get("x-goog-upload-url");
       if (!at) throw { code: "video_too_big" };
@@ -245,7 +259,7 @@
       const key = keyOf();
       const res = await send(BASE + "v1beta/models?pageSize=1000", { headers: { "x-goog-api-key": key } }, signal);
       const data = await res.json().catch(() => null);
-      if (!res.ok) throw errorFor(res.status, data);
+      if (!res.ok) throw Object.assign(errorFor(res.status, data), { google: googleCode(res.status, data) });
       return ((data && data.models) || [])
         .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
         .map((m) => String(m.name).replace(/^models\//, ""));
@@ -266,14 +280,16 @@
       }
     };
 
+    // {ok, google}: google is what Google answered when the YouTube Data API refuses the key.
     sample.youtubeOk = async () => {
       const key = settings.get().key;
-      if (!key) return false;
+      if (!key) return { ok: false, google: "" };
       try {
         const res = await doFetch(YOUTUBE + "?part=id&chart=mostPopular&maxResults=1", { headers: { "x-goog-api-key": key } });
-        return res.status === 200;
+        if (res.status === 200) return { ok: true, google: "" };
+        return { ok: false, google: googleCode(res.status, await res.json().catch(() => null)) };
       } catch (e) {
-        return false;
+        return { ok: false, google: "" };
       }
     };
 
