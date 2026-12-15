@@ -170,6 +170,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 .detail .art.hero{aspect-ratio:auto;height:min(38vh,300px)}
 .hero-bar{position:absolute;inset:12px 12px auto;display:flex;justify-content:space-between;z-index:1}
 .hero-bar .icon-btn{background:var(--bg);box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.hero-tools{display:flex;gap:8px}
+.r-menu{position:absolute;top:62px;right:12px;z-index:3;display:grid;min-width:220px;padding:6px;border-radius:14px;background:var(--bg);box-shadow:0 8px 28px rgba(0,0,0,.2),0 1px 3px rgba(0,0,0,.14)}
+.r-menu[hidden]{display:none}
+.menu-item{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 14px;border:0;border-radius:10px;background:transparent;color:var(--ink);font:inherit;font-weight:600;text-decoration:none;text-align:left;cursor:pointer}
+.menu-item:hover,.menu-item:focus-visible{background:var(--surface)}
+.menu-item[aria-disabled="true"]{color:var(--muted);cursor:default;background:transparent}
 .fav-on{color:var(--tomato)}
 .d-body{display:grid;gap:22px;padding-block:20px 8px}
 .course-tag{font-weight:700;color:var(--tomato);margin-bottom:6px}
@@ -274,9 +280,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 .wmeal b{color:var(--yellow)}
 .wmeal p{margin:0}
 .week-table{display:none}
-.orig-p{margin:4px 0 0}
 #set-out{white-space:pre-line}
-.orig{font-weight:600}
 .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;padding-block:8px}
 .day{display:grid;justify-items:center;gap:1px;padding:8px 0 6px;border-radius:14px;border:1.5px solid var(--line);background:var(--bg);min-height:64px}
 .day b{font-family:var(--display);font-size:20px;line-height:1.1}
@@ -381,7 +385,8 @@ body.ro #tabs [data-tab=importa]{display:none}
 #toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:50;max-width:min(92vw,520px);padding:12px 16px;border-radius:14px;background:var(--ink);color:var(--bg);font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 /* cooking mode */
 body[data-route=cucina] #appbar,body[data-route=cucina] #tabs{display:none}
-.actions .btn.cook{grid-column:1/-1}
+.actions .btn{flex-direction:column;gap:4px;min-height:70px;padding:10px 8px}
+.actions .btn:only-child{grid-column:1/-1}
 .cook-head{padding-block:14px}
 .cook-head .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .cook-head h1{margin:0;font-family:var(--display);font-size:22px;line-height:1.2}

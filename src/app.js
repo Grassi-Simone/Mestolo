@@ -157,8 +157,28 @@
       sheetDone = resolve;
     });
   }
+  // The ⋮ menu of the recipe page opens under its button and closes with Escape, a tap elsewhere or a choice.
+  function recipeMenu(open) {
+    const m = $("#r-menu");
+    const b = document.querySelector("[data-act='r-more']");
+    if (!m || !b) return;
+    m.hidden = !open;
+    b.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+      const first = m.querySelector("button.menu-item, a.menu-item");
+      if (first) first.focus();
+    }
+  }
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeSheet();
+    if (e.key !== "Escape") return;
+    const m = $("#r-menu");
+    if (m && !m.hidden) {
+      recipeMenu(false);
+      const b = document.querySelector("[data-act='r-more']");
+      if (b) b.focus();
+      return;
+    }
+    closeSheet();
   });
 
   // ---------- routing ----------
@@ -396,16 +416,25 @@
     view.innerHTML =
       '<article class="detail"><div class="hero-wrap">' + picHTML(r, "hero") +
       '<div class="hero-bar"><button class="icon-btn" data-act="back" aria-label="Torna alle ricette">' + icon("back") + "</button>" +
+      '<div class="hero-tools">' +
       (w ? '<button class="icon-btn' + (r.favorite ? " fav-on" : "") + '" data-act="fav" aria-pressed="' + (r.favorite ? "true" : "false") + '" aria-label="Preferita">' + icon("heart", r.favorite ? "fill" : "") + "</button>" : "") +
-      '</div></div><div class="wrap d-body"><header><p class="course-tag">' + esc(r.course) + '</p><h1 class="r-title">' + esc(r.title) + "</h1>" +
+      '<button class="icon-btn" data-act="r-more" aria-label="Altre azioni" aria-haspopup="menu" aria-expanded="false" aria-controls="r-menu">' + icon("more", "fill") + "</button></div>" +
+      "</div>" +
+      // The ⋮ menu: Modifica, and the page or post the recipe came from (greyed when the recipe has no link).
+      '<div class="r-menu" id="r-menu" role="menu" aria-label="Altre azioni" hidden>' +
+      (w ? '<button type="button" class="menu-item" role="menuitem" data-act="edit">' + icon("edit") + "Modifica</button>" : "") +
+      (r.link
+        ? '<a class="menu-item orig" role="menuitem" href="' + esc(r.link) + '" target="_blank" rel="noopener">' + icon("ext") + "Apri l'originale</a>"
+        : '<span class="menu-item orig" role="menuitem" aria-disabled="true">' + icon("ext") + "Apri l'originale</span>") +
+      "</div>" +
+      '</div><div class="wrap d-body"><header><p class="course-tag">' + esc(r.course) + '</p><h1 class="r-title">' + esc(r.title) + "</h1>" +
       (r.author ? '<p class="by">di <a href="#autore-' + esc(L.authorKey(r.author)) + '">' + esc(r.author) + "</a></p>" : "") +
-      (r.link ? '<p class="orig-p"><a class="link orig" href="' + esc(r.link) + '" target="_blank" rel="noopener">Apri l\'originale</a></p>' : "") +
       (w ? starsHTML(r, true) : r.rating ? starsHTML(r, false) : "") + '<ul class="facts">' +
       facts.join("") + "</ul></header>" +
       (w || r.steps.length
         ? '<div class="actions">' +
-          (r.steps.length ? '<button class="btn primary cook" data-act="cook">' + icon("pot") + "Cucina</button>" : "") +
-          (w ? '<button class="btn" data-act="edit">' + icon("edit") + 'Modifica</button><button class="btn plan" data-act="add-plan">' + icon("cal") + "Aggiungi al piano</button>" : "") +
+          (r.steps.length ? '<button class="btn primary cook" data-act="cook">' + icon("pot") + '<span class="lbl">Cucina</span></button>' : "") +
+          (w ? '<button class="btn plan" data-act="add-plan">' + icon("cal") + '<span class="lbl">Aggiungi al piano</span></button>' : "") +
           "</div>"
         : "") +
       '<section class="sec"><div class="sec-h"><h2>Ingredienti</h2><div class="stepper" role="group" aria-label="Porzioni">' +
@@ -2147,6 +2176,10 @@
     },
     fav: () => toggleFav(),
     edit: () => go("modifica-" + state.param),
+    "r-more": () => {
+      const m = $("#r-menu");
+      if (m) recipeMenu(m.hidden);
+    },
     cook: () => {
       state.cookFrom = "r-" + state.param;
       go("cucina-" + state.param);
@@ -2334,6 +2367,8 @@
     delete: () => deleteRecipe(),
   };
   document.addEventListener("click", (e) => {
+    const m = $("#r-menu");
+    if (m && !m.hidden && !e.target.closest("[data-act='r-more']") && !e.target.closest(".menu-item[aria-disabled='true']")) recipeMenu(false);
     const b = e.target.closest("[data-act]");
     if (!b || !ACTIONS[b.dataset.act]) return;
     e.preventDefault();

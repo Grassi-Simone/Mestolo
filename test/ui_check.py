@@ -59,7 +59,7 @@ def task5(browser):
     expect(page.locator(".ing-row", has_text="guanciale")).to_contain_text("225 g")
     expect(page.locator(".nutri")).to_contain_text("780")
     shot(page, "5-dettaglio")
-    page.click("[data-act='edit']")
+    open_edit(page)
     expect(page.locator("#ed-title")).to_have_value("Spaghetti alla carbonara")
     page.fill("#ed-title", "Carbonara di casa")
     page.click("[data-act='ing-add']")
@@ -322,7 +322,7 @@ def task9(browser):
     expect(groups.nth(1)).to_contain_text("zucchero di canna")
     expect(page.locator(".ing-row small", has_text="per la copertura")).to_have_count(0)
     shot(page, "9-gruppi")
-    page.click("[data-act='edit']")
+    open_edit(page)
     blocks = page.locator(".ed-group")
     expect(blocks).to_have_count(2)
     expect(blocks.nth(1).locator(".ed-group-name")).to_have_value("Per la copertura")
@@ -343,7 +343,7 @@ def task9(browser):
     assert by["zucchero a velo"]["group"] == "Per servire", by["zucchero a velo"]
     assert by["lievito"]["group"] == "Per l'impasto", by["lievito"]
     assert [i["name"] for i in data["ingredients"]][:4] == ["farina 00", "zucchero", "uova", "lievito"], data["ingredients"]
-    page.click("[data-act='edit']")
+    open_edit(page)
     page.locator(".ed-group").nth(2).locator("[data-act='group-del']").click()
     expect(page.locator(".ed-group")).to_have_count(2)
     page.click("[data-act='save']")
@@ -903,7 +903,7 @@ def task_voto(browser):
     expect(stars).to_have_attribute("data-v", "0")
     # Modifica keeps the rating
     stars.locator("button.star").nth(1).click()
-    page.click("[data-act='edit']")
+    open_edit(page)
     page.click("[data-act='save']")
     expect(page.locator("h1.r-title")).to_have_text("Torta di mele della nonna")
     expect(stars).to_have_attribute("data-v", "2")
@@ -1035,7 +1035,7 @@ def task_valori(browser):
     expect(rows.nth(5).locator("b")).to_have_text("0,4 g")
     # Modifica shows the three values and saves a salt typed with the comma
     page.goto(URL + "#r-rpomodoro")
-    page.click("[data-act='edit']")
+    open_edit(page)
     expect(page.locator("#ed-sug")).to_have_value("9")
     expect(page.locator("#ed-fib")).to_have_value("6")
     expect(page.locator("#ed-salt")).to_have_value("2,1")
@@ -1047,7 +1047,7 @@ def task_valori(browser):
     # a recipe saved before 5.1: no new rows, empty fields, and saving it adds nothing
     page.goto(URL + "#r-rcarbonara1")
     expect(rows).to_have_count(3, timeout=5000)
-    page.click("[data-act='edit']")
+    open_edit(page)
     expect(page.locator("#ed-sug")).to_have_value("")
     expect(page.locator("#ed-fib")).to_have_value("")
     expect(page.locator("#ed-salt")).to_have_value("")
@@ -1463,6 +1463,96 @@ def _png8():
 
 PNG8 = _png8()
 PNG8_DATA = "data:image/png;base64," + base64.b64encode(PNG8).decode()
+
+
+def open_edit(page):
+    # Modifica lives in the recipe page's ⋮ menu.
+    page.click("[data-act='r-more']")
+    page.click("#r-menu [data-act='edit']")
+
+
+def task_menu_ricetta(browser):
+    # On the recipe page Cucina and «Aggiungi al piano» sit side by side; Modifica and the original link are in the ⋮ menu.
+    extra = {"rmenu1": {"title": "Torta del menu", "course": "Dolce", "servings": 4, "ingredients": [], "steps": ["Mescola.", "Cuoci."],
+                        "link": "https://www.example.it/torta"},
+             "rmenu2": {"title": "Insalata senza passaggi", "course": "Contorno", "servings": 2, "ingredients": [], "steps": []}}
+    muted = """(sel) => { const t = document.createElement("span"); t.style.color = "var(--muted)"; document.body.append(t);
+      const want = getComputedStyle(t).color; t.remove(); return [getComputedStyle(document.querySelector(sel)).color, want]; }"""
+    for w in (360, 411):
+        page = open_page(browser, w=w, hash_="#r-rmenu1", opts={"extra": extra})
+        cook = page.locator(".actions [data-act='cook']")
+        plan = page.locator(".actions [data-act='add-plan']")
+        expect(cook).to_have_text("Cucina", timeout=5000)
+        expect(plan).to_have_text("Aggiungi al piano")
+        bc, bp = cook.bounding_box(), plan.bounding_box()
+        assert abs(bc["y"] - bp["y"]) < 1 and abs(bc["width"] - bp["width"]) < 1 and abs(bc["height"] - bp["height"]) < 1 and bc["x"] < bp["x"], (w, bc, bp)
+        lines = page.evaluate("""() => [...document.querySelectorAll('.actions .btn')].map((b) => {
+          const r = document.createRange(); r.selectNodeContents(b.querySelector('.lbl') || b);
+          return new Set([...r.getClientRects()].filter((x) => x.width > 1).map((x) => Math.round(x.top))).size; })""")
+        assert lines == [1, 1], (w, lines)
+        expect(page.locator(".actions [data-act='edit']")).to_have_count(0)
+        expect(page.locator(".d-body header a.orig")).to_have_count(0)
+        more = page.locator(".hero-bar [data-act='r-more']")
+        expect(more).to_have_attribute("aria-label", "Altre azioni")
+        expect(more).to_have_attribute("aria-haspopup", "menu")
+        expect(more).to_have_attribute("aria-expanded", "false")
+        menu = page.locator("#r-menu")
+        expect(menu).to_be_hidden()
+        more.click()
+        expect(menu).to_be_visible()
+        expect(more).to_have_attribute("aria-expanded", "true")
+        expect(menu).to_have_attribute("role", "menu")
+        expect(menu.locator("[role='menuitem']")).to_have_text(["Modifica", "Apri l'originale"])
+        link = menu.locator("a.orig")
+        assert [link.get_attribute(k) for k in ("href", "target", "rel")] == ["https://www.example.it/torta", "_blank", "noopener"]
+        mb, ob = menu.bounding_box(), more.bounding_box()
+        assert mb["y"] >= ob["y"] + ob["height"] - 1 and mb["x"] + mb["width"] <= w, (mb, ob)
+        if w == 411:
+            shot(page, "menu-ricetta")
+        page.keyboard.press("Escape")
+        expect(menu).to_be_hidden()
+        expect(more).to_be_focused()
+        expect(more).to_have_attribute("aria-expanded", "false")
+        more.click()
+        page.click("h1.r-title")
+        expect(menu).to_be_hidden()
+        more.click()
+        menu.locator("[data-act='edit']").click()
+        expect(page.locator("#ed-title")).to_have_value("Torta del menu", timeout=5000)
+        page.context.close()
+
+    # Without a link the item stays, greyed and not a link; tapping it does nothing.
+    page = open_page(browser, hash_="#r-rcarbonara1")
+    expect(page.locator("h1.r-title")).to_have_text("Spaghetti alla carbonara", timeout=5000)
+    page.click("[data-act='r-more']")
+    item = page.locator("#r-menu .orig")
+    expect(item).to_have_text("Apri l'originale")
+    expect(item).to_have_attribute("aria-disabled", "true")
+    expect(page.locator("#r-menu a.orig[href]")).to_have_count(0)
+    got, want = page.evaluate(muted, "#r-menu .orig")
+    assert got == want, (got, want)
+    item.click(force=True)
+    assert page.url.endswith("#r-rcarbonara1"), page.url
+    page.context.close()
+
+    # A recipe without steps has no Cucina: «Aggiungi al piano» takes the whole row.
+    page = open_page(browser, hash_="#r-rmenu2", opts={"extra": extra})
+    plan = page.locator(".actions [data-act='add-plan']")
+    expect(plan).to_be_visible(timeout=5000)
+    assert abs(plan.bounding_box()["width"] - page.locator(".actions").bounding_box()["width"]) < 1
+    page.context.close()
+
+    # Read-only: Cucina alone on its row, and the menu holds only the link.
+    ro = open_page(browser, hash_="#r-rmenu1", opts={"extra": extra, "readOnly": True})
+    cook = ro.locator(".actions [data-act='cook']")
+    expect(cook).to_be_visible(timeout=5000)
+    assert abs(cook.bounding_box()["width"] - ro.locator(".actions").bounding_box()["width"]) < 1
+    ro.click("[data-act='r-more']")
+    expect(ro.locator("#r-menu [role='menuitem']")).to_have_text(["Apri l'originale"])
+    ro.context.close()
+
+
+TASKS["menu-ricetta"] = task_menu_ricetta
 
 
 def share_item(id_, at, **k):

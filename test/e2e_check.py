@@ -89,7 +89,8 @@ def task_flow(browser, base):
     # a photo added from Modifica survives a reload
     photo = SHOTS / "e2e-foto.png"
     png(photo, 120, 80)
-    page.click("[data-act='edit']")
+    page.click("[data-act='r-more']")
+    page.click("#r-menu [data-act='edit']")
     page.set_input_files("#ed-photo-file", str(photo))
     expect(page.locator("#ed-photo img[data-photo]")).to_have_count(1, timeout=5000)
     page.click("[data-act='save']")
