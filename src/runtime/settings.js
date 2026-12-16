@@ -1,11 +1,11 @@
-// Mestolo's settings, kept only on this phone and never in the backup: the Gemini key, the models,
-// and the address of the bridge that reads recipe sites. The key names match the phase 0 test page,
-// so an address pasted there is already here.
+// Mestolo's settings, kept only on this phone and never in the backup: the Gemini key, the key for the
+// YouTube Data API (a separate Google Cloud key, optional), the models, and the address of the bridge that
+// reads recipe sites. The key names match the phase 0 test page, so an address pasted there is already here.
 (function (root) {
   "use strict";
   const DEFAULT_MODEL = "gemini-3.8-flash";
   const DEFAULT_LITE = "gemini-3.5-flash-lite";
-  const KEYS = { key: "gemini-key", model: "gemini-model", lite: "gemini-lite", ponte: "ponte-url" };
+  const KEYS = { key: "gemini-key", youtube: "youtube-key", model: "gemini-model", lite: "gemini-lite", ponte: "ponte-url" };
   const read = (k) => {
     try {
       return (localStorage.getItem(k) || "").trim();
@@ -25,6 +25,7 @@
     DEFAULT_LITE: DEFAULT_LITE,
     get: () => ({
       key: read(KEYS.key),
+      youtube: read(KEYS.youtube),
       model: read(KEYS.model) || DEFAULT_MODEL,
       lite: read(KEYS.lite) || DEFAULT_LITE,
       ponte: read(KEYS.ponte),

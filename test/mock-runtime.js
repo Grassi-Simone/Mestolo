@@ -235,12 +235,13 @@
   const settings = {
     get: () => Object.assign({}, window.__settings),
     set: (v) => {
-      for (const k of ["key", "model", "lite", "ponte"]) if (v && v[k] != null) window.__settings[k] = String(v[k]).trim();
+      for (const k of ["key", "youtube", "model", "lite", "ponte"]) if (v && v[k] != null) window.__settings[k] = String(v[k]).trim();
     },
   };
-  window.__settings = Object.assign({ key: "", model: "gemini-3.8-flash", lite: "gemini-3.5-flash-lite", ponte: "" }, opts.settings);
+  window.__settings = Object.assign({ key: "", youtube: "", model: "gemini-3.8-flash", lite: "gemini-3.5-flash-lite", ponte: "" }, opts.settings);
   // Gemini: opts.gemini.replies are answered in order (the last one repeats; {throw} fails with that error),
-  // youtube is what youtubeInfo gives (null: no YouTube API), ping is the key test's answer.
+  // youtube is what youtubeInfo gives when there is a YouTube key, youtubeCode is what Google answers when it
+  // refuses that key ("" for no answer), ping is the key test's answer.
   const g = opts.gemini || {};
   const replies = (g.replies || []).slice();
   window.__geminiCalls = [];
@@ -267,8 +268,9 @@
       return g.ping || { ok: true, ms: 300, model: "gemini-3.8-flash" };
     },
     models: async () => ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
-    youtubeInfo: async () => (g.youtube ? clone(g.youtube) : null),
-    youtubeOk: async () => ({ ok: g.youtube != null, google: g.youtube != null ? "" : g.youtubeCode || "" }),
+    youtubeInfo: async () => (window.__settings.youtube && g.youtube ? clone(g.youtube) : null),
+    youtubeOk: async () =>
+      !window.__settings.youtube ? { ok: false, google: "", missing: true } : g.youtubeCode != null ? { ok: false, google: g.youtubeCode } : { ok: true, google: "" },
     limits: () => ({ inlineBytes: g.inlineBytes || 14 * 1024 * 1024, images: 10 }),
   };
   const ns = { db: opts.signedOut ? null : { doc: docRef, collection: colRef }, assets: ro ? null : assets, user, inbox, sample, settings };

@@ -1387,15 +1387,22 @@ def task_impostazioni_gemini(browser):
     page = open_page(browser, hash_="#impostazioni", opts={"gemini": gemini})
     expect(page.locator("#set-key")).to_be_visible(timeout=5000)
     assert page.locator("#set-key").get_attribute("type") == "password"
+    assert page.locator("#set-yt").get_attribute("type") == "password"
     assert page.locator("#set-ponte").get_attribute("type") == "url"
+    expect(page.locator("label.field:has(#set-yt) > span")).to_have_text("Chiave per YouTube (facoltativa)")
+    # The fields come in the order of the lines of "Prova": Gemini, YouTube, the bridge.
+    order = page.evaluate("[...document.querySelectorAll('#set-key, #set-yt, #set-ponte')].map((e) => e.id)")
+    assert order == ["set-key", "set-yt", "set-ponte"], order
     assert field_look(page, "#set-ponte") == field_look(page, "#set-key"), (field_look(page, "#set-ponte"), field_look(page, "#set-key"))
+    assert field_look(page, "#set-yt") == field_look(page, "#set-key"), (field_look(page, "#set-yt"), field_look(page, "#set-key"))
     page.fill("#set-key", "CHIAVE-DI-PROVA")
+    page.fill("#set-yt", "CHIAVE-YT-DI-PROVA")
     page.fill("#set-ponte", "https://ponte.example/")
     page.click("[data-act='settings-save']")
     out = page.locator("#set-out")
     expect(out).to_have_text("Salvato su questo telefono.")
     saved = page.evaluate("window.__settings")
-    assert saved["key"] == "CHIAVE-DI-PROVA" and saved["ponte"] == "https://ponte.example/", saved
+    assert saved["key"] == "CHIAVE-DI-PROVA" and saved["youtube"] == "CHIAVE-YT-DI-PROVA" and saved["ponte"] == "https://ponte.example/", saved
     asked = []
 
     def bridge(route):
@@ -1409,12 +1416,17 @@ def task_impostazioni_gemini(browser):
     expect(out).to_contain_text("Il ponte risponde.", timeout=5000)
     assert asked == ["https://ponte.example/?url=https%3A%2F%2Fwww.example.com%2F"], asked
     shot(page, "impostazioni-gemini")
+    # Without the YouTube key the line says what to add, not to turn on an API.
+    page.fill("#set-yt", "")
     page.fill("#set-ponte", "")
     page.click("[data-act='key-test']")
-    expect(out).to_contain_text("Senza l'indirizzo del ponte i link dei siti non si leggono.", timeout=5000)
+    expect(out).to_contain_text("Descrizioni di YouTube: non attive. Per averle aggiungi la chiave per YouTube.", timeout=5000)
+    expect(out).to_contain_text("Senza l'indirizzo del ponte i link dei siti non si leggono.")
+    expect(out).not_to_contain_text("YouTube Data API")
+    assert page.evaluate("window.__settings.youtube") == ""
     page.context.close()
 
-    # A wrong key says so, with Google's code, and skips YouTube; a bridge that answers something else is not the bridge.
+    # A wrong key says so, with Google's code; the YouTube line speaks of the YouTube key only; a bridge that answers something else is not the bridge.
     gemini = {"youtube": None, "ping": {"throw": {"code": "bad_key", "google": "401 UNAUTHENTICATED, ACCESS_TOKEN_TYPE_UNSUPPORTED"}}}
     page = open_page(browser, hash_="#impostazioni", opts={"gemini": gemini, "settings": {"key": "SBAGLIATA", "ponte": "https://ponte.example/"}})
     expect(page.locator("#set-key")).to_have_value("SBAGLIATA", timeout=5000)
@@ -1424,32 +1436,47 @@ def task_impostazioni_gemini(browser):
     out = page.locator("#set-out")
     expect(out).to_contain_text("La chiave non è valida: copiala di nuovo da Google AI Studio. (Google: 401 UNAUTHENTICATED, ACCESS_TOKEN_TYPE_UNSUPPORTED)", timeout=5000)
     expect(out).to_contain_text("Il ponte non risponde: controlla l'indirizzo. (risposta 200)", timeout=5000)
-    expect(out).not_to_contain_text("YouTube")
+    expect(out).to_contain_text("Descrizioni di YouTube: non attive. Per averle aggiungi la chiave per YouTube.")
     shot(page, "impostazioni-codice")
     page.route("https://ponte.example/**", lambda r: r.abort())
     page.click("[data-act='key-test']")
     expect(out).to_contain_text("Il ponte non risponde: controlla l'indirizzo. (nessuna risposta)", timeout=5000)
     page.context.close()
 
-    # A valid key without the YouTube Data API says how to turn it on.
-    page = open_page(browser, hash_="#impostazioni", opts={"gemini": {"youtube": None, "youtubeCode": "403 PERMISSION_DENIED, API_KEY_SERVICE_BLOCKED"},
-                                                           "settings": {"key": "CHIAVE-DI-PROVA"}})
-    expect(page.locator("#set-key")).to_have_value("CHIAVE-DI-PROVA", timeout=5000)
+    # A YouTube key that Google refuses: each code says what to fix, and keeps the code.
+    both = {"key": "CHIAVE-DI-PROVA", "youtube": "CHIAVE-YT-DI-PROVA"}
+    invalid = "La chiave per YouTube non è valida: copiala di nuovo dalla console di Google Cloud."
+    for code, fix in (("403 PERMISSION_DENIED, SERVICE_DISABLED", "Attiva la YouTube Data API v3 nel progetto della chiave per YouTube."),
+                      ("403 PERMISSION_DENIED, API_KEY_SERVICE_BLOCKED", "La chiave per YouTube è limitata ad altre API: consenti anche la YouTube Data API v3."),
+                      ("400 INVALID_ARGUMENT, API_KEY_INVALID", invalid),
+                      ("401 UNAUTHENTICATED, CREDENTIALS_MISSING", invalid),
+                      ("403 PERMISSION_DENIED, API_KEY_HTTP_REFERRER_BLOCKED", "La chiave per YouTube non funziona.")):
+        page = open_page(browser, hash_="#impostazioni", opts={"gemini": {"youtubeCode": code}, "settings": both})
+        expect(page.locator("#set-yt")).to_have_value("CHIAVE-YT-DI-PROVA", timeout=5000)
+        page.click("[data-act='key-test']")
+        out = page.locator("#set-out")
+        expect(out).to_contain_text("Descrizioni di YouTube: non attive. " + fix + " (Google: " + code + ")", timeout=5000)
+        expect(out).to_contain_text("La chiave funziona: risponde gemini-3.8-flash.")
+        if code.startswith("401"):
+            page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+            shot(page, "impostazioni-youtube")
+        page.context.close()
+    page = open_page(browser, hash_="#impostazioni", opts={"gemini": {"youtubeCode": ""}, "settings": both})
+    expect(page.locator("#set-yt")).to_have_value("CHIAVE-YT-DI-PROVA", timeout=5000)
     page.click("[data-act='key-test']")
-    expect(page.locator("#set-out")).to_contain_text(
-        "Descrizioni di YouTube: non attive. Per averle attiva la YouTube Data API v3 nel progetto Google della chiave. (Google: 403 PERMISSION_DENIED, API_KEY_SERVICE_BLOCKED)",
-        timeout=5000)
+    expect(page.locator("#set-out")).to_contain_text("Descrizioni di YouTube: non riesco a raggiungere Google, controlla la connessione.", timeout=5000)
     page.context.close()
 
-    # Without an answer from Google the line says so; a quota line keeps its code too.
+    # Without an answer from Google the line says so; a quota line keeps its code too. The YouTube key is tried on its own.
     for thrown, line in (({"code": "network"}, "Non riesco a raggiungere Gemini: controlla la connessione. (nessuna risposta da Google)"),
                          ({"code": "rate_limited", "reason": "usage_limit", "google": "429 RESOURCE_EXHAUSTED"},
                           "La chiave funziona, ma per oggi le richieste gratuite sono finite. (Google: 429 RESOURCE_EXHAUSTED)"),
                          ({"code": "failed", "google": "400 INVALID_ARGUMENT"}, "Gemini non risponde: riprova tra qualche minuto. (Google: 400 INVALID_ARGUMENT)")):
-        page = open_page(browser, hash_="#impostazioni", opts={"gemini": {"youtube": {"title": "T"}, "ping": {"throw": thrown}}, "settings": {"key": "CHIAVE-DI-PROVA"}})
+        page = open_page(browser, hash_="#impostazioni", opts={"gemini": {"youtube": {"title": "T"}, "ping": {"throw": thrown}}, "settings": both})
         expect(page.locator("#set-key")).to_have_value("CHIAVE-DI-PROVA", timeout=5000)
         page.click("[data-act='key-test']")
         expect(page.locator("#set-out")).to_contain_text(line, timeout=5000)
+        expect(page.locator("#set-out")).to_contain_text("Descrizioni di YouTube: attive.")
         page.context.close()
 
 
@@ -1585,7 +1612,7 @@ def task_condividi_youtube(browser):
     gemini = {"replies": [SHARE_RECIPE], "delayMs": 1200,
               "youtube": {"title": "Torta allo yogurt", "channel": "Canale di prova", "description": "Dosi: 3 uova"}}
     page = open_page(browser, hash_="#condividi", opts={"inbox": [share_item("s1", 1000, text="https://youtu.be/AbC123xyz_0?si=x")],
-                                                        "gemini": gemini, "settings": SHARE_KEY})
+                                                        "gemini": gemini, "settings": dict(SHARE_KEY, youtube="CHIAVE-YT-DI-PROVA")})
     item = page.locator(".share-item[data-id='s1']")
     expect(item.locator(".share-src")).to_have_text("YouTube", timeout=5000)
     expect(item.locator(".share-state")).to_have_text("Gemini sta guardando il video…")

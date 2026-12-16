@@ -139,25 +139,27 @@ def task_clipboard(browser, base):
 
 
 def task_chiave(browser, base):
-    """The Gemini key saved in Settings stays on the phone after a reload and never goes into the backup."""
+    """The keys saved in Settings stay on the phone after a reload and never go into the backup."""
     ctx, page = new_page(browser, base)
     page.goto(base + "#impostazioni")
     page.fill("#set-key", "CHIAVE-DI-PROVA")
+    page.fill("#set-yt", "CHIAVE-YT-DI-PROVA")
     page.fill("#set-ponte", "https://ponte.example/")
     page.click("[data-act='settings-save']")
     expect(page.locator("#set-out")).to_have_text("Salvato su questo telefono.")
     page.reload()
     expect(page.locator("#set-key")).to_have_value("CHIAVE-DI-PROVA", timeout=8000)
+    expect(page.locator("#set-yt")).to_have_value("CHIAVE-YT-DI-PROVA")
     expect(page.locator("#set-ponte")).to_have_value("https://ponte.example/")
-    kept = page.evaluate("[localStorage.getItem('gemini-key'), localStorage.getItem('ponte-url')]")
-    assert kept == ["CHIAVE-DI-PROVA", "https://ponte.example/"], kept
+    kept = page.evaluate("[localStorage.getItem('gemini-key'), localStorage.getItem('youtube-key'), localStorage.getItem('ponte-url')]")
+    assert kept == ["CHIAVE-DI-PROVA", "CHIAVE-YT-DI-PROVA", "https://ponte.example/"], kept
     text = page.evaluate("""async () => {
       const s = await MestoloDB.open("mestolo");
       await s.doc("ricette/rchiave").set({title: "Torta della chiave", course: "Dolce", servings: 2, ingredients: [], steps: [], createdAt: 1, updatedAt: 1});
       const b = await MestoloRuntime.use("backup");
       return await (await b.export()).blob.text();
     }""")
-    assert "Torta della chiave" in text and "CHIAVE-DI-PROVA" not in text and "ponte.example" not in text, text[:300]
+    assert "Torta della chiave" in text and "CHIAVE-DI-PROVA" not in text and "CHIAVE-YT-DI-PROVA" not in text and "ponte.example" not in text, text[:300]
     ctx.close()
 
 

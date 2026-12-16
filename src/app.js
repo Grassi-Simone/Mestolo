@@ -958,8 +958,10 @@
       '<div class="wrap"><div class="settings">' +
       (cur
         ? '<section class="sec"><h2>Importazione con Gemini</h2>' +
-          '<p class="hint">Gemini trascrive le ricette che condividi da YouTube, Instagram, Facebook e dai siti. La chiave si crea gratis in Google AI Studio, resta su questo telefono e non finisce mai nei backup.</p>' +
+          '<p class="hint">Gemini trascrive le ricette che condividi da YouTube, Instagram, Facebook e dai siti. La chiave si crea gratis in Google AI Studio. Le chiavi restano su questo telefono e non finiscono mai nei backup.</p>' +
           '<label class="field"><span>Chiave di Gemini</span><input id="set-key" type="password" autocomplete="off" spellcheck="false" value="' + esc(cur.key) + '"></label>' +
+          '<label class="field"><span>Chiave per YouTube (facoltativa)</span><input id="set-yt" type="password" autocomplete="off" spellcheck="false" value="' + esc(cur.youtube) + '"></label>' +
+          '<p class="hint">Con questa chiave Mestolo legge anche titolo e descrizione dei video di YouTube. Si crea nella console di Google Cloud.</p>' +
           '<label class="field"><span>Indirizzo del ponte</span><input id="set-ponte" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…" value="' + esc(cur.ponte) + '"></label>' +
           '<p class="hint">Il ponte legge le pagine dei siti di ricette.</p>' +
           '<div class="set-actions"><button class="btn" data-act="settings-save">' + icon("check") + 'Salva</button><button class="btn primary" data-act="key-test">Prova</button></div>' +
@@ -987,7 +989,7 @@
   }
   function saveSettings(announce) {
     if (!settings) return;
-    settings.set({ key: $("#set-key").value.trim(), ponte: $("#set-ponte").value.trim() });
+    settings.set({ key: $("#set-key").value.trim(), youtube: $("#set-yt").value.trim(), ponte: $("#set-ponte").value.trim() });
     if (announce) $("#set-out").textContent = "Salvato su questo telefono.";
   }
 
@@ -1010,21 +1012,34 @@
     }
   }
 
+  // The line of "Prova" for the key for YouTube: what to fix, from the code Google answered.
+  function youtubeLine(yt) {
+    if (yt.ok) return "Descrizioni di YouTube: attive.";
+    if (yt.missing) return "Descrizioni di YouTube: non attive. Per averle aggiungi la chiave per YouTube.";
+    if (!yt.google) return "Descrizioni di YouTube: non riesco a raggiungere Google, controlla la connessione.";
+    const g = yt.google;
+    const fix = /\bSERVICE_DISABLED\b/.test(g)
+      ? "Attiva la YouTube Data API v3 nel progetto della chiave per YouTube."
+      : /\bAPI_KEY_SERVICE_BLOCKED\b/.test(g)
+        ? "La chiave per YouTube è limitata ad altre API: consenti anche la YouTube Data API v3."
+        : /^40[01]\b/.test(g)
+          ? "La chiave per YouTube non è valida: copiala di nuovo dalla console di Google Cloud."
+          : "La chiave per YouTube non funziona.";
+    return "Descrizioni di YouTube: non attive. " + fix + " (Google: " + g + ")";
+  }
+
   async function testKey() {
     if (!settings) return;
     saveSettings(false);
     const out = $("#set-out");
     out.textContent = "Provo la chiave…";
     const lines = [];
-    let keyWorks = false;
     try {
       if (!sample) throw { code: "failed" };
       const r = await sample.ping();
       lines.push("La chiave funziona: risponde " + r.model + ".");
-      keyWorks = true;
     } catch (e) {
       const code = e && e.code;
-      keyWorks = code === "rate_limited";
       // What Google answered goes after the sentence, so a screenshot says what went wrong.
       const said = code === "network" ? " (nessuna risposta da Google)" : e && e.google ? " (Google: " + e.google + ")" : "";
       lines.push(
@@ -1035,14 +1050,8 @@
         "Gemini non risponde: riprova tra qualche minuto.") + (code === "no_key" ? "" : said)
       );
     }
-    if (keyWorks) {
-      const yt = await sample.youtubeOk();
-      lines.push(
-        yt.ok
-          ? "Descrizioni di YouTube: attive."
-          : "Descrizioni di YouTube: non attive. Per averle attiva la YouTube Data API v3 nel progetto Google della chiave." + (yt.google ? " (Google: " + yt.google + ")" : "")
-      );
-    }
+    // The key for YouTube is its own: it is tried whatever the Gemini key answered.
+    if (sample) lines.push(youtubeLine(await sample.youtubeOk()));
     const ponte = settings.get().ponte;
     if (!ponte) lines.push("Senza l'indirizzo del ponte i link dei siti non si leggono.");
     else {

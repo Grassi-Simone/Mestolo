@@ -8,8 +8,8 @@ const DAILY = { error: { code: 429, details: [{ violations: [{ quotaId: "Generat
 const MINUTE = { error: { code: 429, details: [{ violations: [{ quotaId: "GenerateRequestsPerMinutePerProjectPerModel-FreeTier" }] }] } };
 const video = (n) => new Blob([new Uint8Array(n)], { type: "video/mp4" });
 
-function settingsStore(key) {
-  const v = { key: key, model: "gemini-3.8-flash", lite: "gemini-3.5-flash-lite", ponte: "" };
+function settingsStore(key, youtube) {
+  const v = { key: key, youtube: youtube || "", model: "gemini-3.8-flash", lite: "gemini-3.5-flash-lite", ponte: "" };
   return { get: () => Object.assign({}, v), set: (x) => Object.assign(v, x) };
 }
 
@@ -26,7 +26,7 @@ function fake(answers, calls) {
     return { ok: status >= 200 && status < 300, status: status, headers: { get: (k) => headers[k.toLowerCase()] || null }, json: async () => body };
   };
 }
-const make = (answers, calls, more) => G.create(settingsStore("K"), Object.assign({ fetch: fake(answers, calls), sleep: async () => {} }, more));
+const make = (answers, calls, more) => G.create(settingsStore("K", "Y"), Object.assign({ fetch: fake(answers, calls), sleep: async () => {} }, more));
 const sent = (call) => JSON.parse(call.init.body).contents[0].parts;
 
 test("buildRequest puts the images before the prompt and asks for JSON", () => {
@@ -178,11 +178,11 @@ test("pickModels prefers the newest stable flash and flash-lite", () => {
   assert.deepEqual(G.pickModels(["gemini-3.10-flash", "gemini-3.9-flash", "gemini-4-flash-lite-exp"]), { model: "gemini-3.10-flash", lite: null });
 });
 
-test("youtubeInfo is null without the YouTube API", async () => {
+test("youtubeInfo asks with the YouTube key, and is null when YouTube refuses it", async () => {
   const calls = [];
   assert.equal(await make([{ status: 403 }], calls).youtubeInfo("AbC123xyz_0"), null);
   assert.equal(calls[0].url, "https://www.googleapis.com/youtube/v3/videos?part=snippet&id=AbC123xyz_0");
-  assert.equal(calls[0].init.headers["x-goog-api-key"], "K");
+  assert.equal(calls[0].init.headers["x-goog-api-key"], "Y");
   const snippet = { title: "Torta", channelTitle: "Canale di prova", description: "Dosi: 3 uova" };
   assert.deepEqual(await make([{ body: { items: [{ snippet: snippet }] } }], []).youtubeInfo("AbC123xyz_0"), {
     title: "Torta",
@@ -193,10 +193,19 @@ test("youtubeInfo is null without the YouTube API", async () => {
   assert.equal(await make([{ throw: new TypeError("Failed to fetch") }], []).youtubeInfo("AbC123xyz_0"), null);
 });
 
-test("youtubeOk asks for one popular video with the key, and says what Google answered", async () => {
+test("without a YouTube key there are no descriptions and no request to YouTube", async () => {
+  const calls = [];
+  const noKey = G.create(settingsStore("K", ""), { fetch: fake([], calls), sleep: async () => {} });
+  assert.equal(await noKey.youtubeInfo("AbC123xyz_0"), null);
+  assert.deepEqual(await noKey.youtubeOk(), { ok: false, google: "", missing: true });
+  assert.equal(calls.length, 0, calls.map((c) => c.url).join(" "));
+});
+
+test("youtubeOk asks for one popular video with the YouTube key, and says what Google answered", async () => {
   const calls = [];
   assert.deepEqual(await make([{ body: { items: [] } }], calls).youtubeOk(), { ok: true, google: "" });
   assert.equal(calls[0].url, "https://www.googleapis.com/youtube/v3/videos?part=id&chart=mostPopular&maxResults=1");
+  assert.equal(calls[0].init.headers["x-goog-api-key"], "Y");
   const blocked = { error: { code: 403, message: "Requests to this API are blocked.", status: "PERMISSION_DENIED", details: [{ reason: "API_KEY_SERVICE_BLOCKED" }] } };
   assert.deepEqual(await make([{ status: 403, body: blocked }], []).youtubeOk(), { ok: false, google: "403 PERMISSION_DENIED, API_KEY_SERVICE_BLOCKED" });
   assert.deepEqual(await make([{ throw: new TypeError("Failed to fetch") }], []).youtubeOk(), { ok: false, google: "" });

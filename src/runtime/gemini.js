@@ -265,9 +265,10 @@
         .map((m) => String(m.name).replace(/^models\//, ""));
     };
 
-    // Title, channel and description of a YouTube video: only with the YouTube Data API turned on for the key.
+    // Title, channel and description of a YouTube video: only with the key for YouTube, a Google Cloud key
+    // of its own (AI Studio's keys work only for Gemini). Without it nothing is asked.
     sample.youtubeInfo = async (id, signal) => {
-      const key = settings.get().key;
+      const key = settings.get().youtube;
       if (!key || !id) return null;
       try {
         const res = await doFetch(YOUTUBE + "?part=snippet&id=" + encodeURIComponent(id), { headers: { "x-goog-api-key": key }, signal: signal });
@@ -280,10 +281,11 @@
       }
     };
 
-    // {ok, google}: google is what Google answered when the YouTube Data API refuses the key.
+    // {ok, google, missing}: google is what Google answered when the YouTube Data API refuses the key for
+    // YouTube ("" when nothing answered); missing means there is no key for YouTube, so nothing was asked.
     sample.youtubeOk = async () => {
-      const key = settings.get().key;
-      if (!key) return { ok: false, google: "" };
+      const key = settings.get().youtube;
+      if (!key) return { ok: false, google: "", missing: true };
       try {
         const res = await doFetch(YOUTUBE + "?part=id&chart=mostPopular&maxResults=1", { headers: { "x-goog-api-key": key } });
         if (res.status === 200) return { ok: true, google: "" };
